@@ -64,3 +64,29 @@
 ```
 
 - 由 `annotate` 產出的 `low_conf_batch.json` 僅包含低信心與未命中題目，宿主 AI 審閱後將結果寫入 `ai_overrides.json` 再重跑 `annotate` 即可無損合併。
+
+## 4. 考前擬真單選練習題（`practice_quiz_<year>.json`）
+
+```json
+{
+  "schema_version": 1,
+  "questions": [
+    {
+      "id": 1,
+      "tags": ["ORG-04", "CSL-01"],
+      "source": "114 年 12 月地方制度法修正",
+      "question": "依現行《地方制度法》規定，關於民選地方行政首長依法停職期間之薪給，下列何者正確？",
+      "options": [
+        {"key": "A", "text": "選項A"},
+        {"key": "B", "text": "選項B"},
+        {"key": "C", "text": "選項C"},
+        {"key": "D", "text": "選項D"}
+      ],
+      "answer": "B",
+      "explanation": "詳細解析說明。"
+    }
+  ]
+}
+```
+
+- 存於 `<工作目錄>/outputs/practice_quiz_<target_year>.json`，由 `cli.py forecast` 或 `cli.py render-html` 自動讀入並嵌入互動式 HTML 儀表板之「考前擬真單選實戰」頁籤。

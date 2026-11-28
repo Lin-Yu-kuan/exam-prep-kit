@@ -18,9 +18,13 @@ repository: https://github.com/Lin-Yu-kuan/mySkill
 
 ## 核心邊界與儲存安全原則
 
-1. **使用者資料嚴禁寫入插件目錄**：
+1. **使用者資料嚴禁寫入插件目錄（採一科一資料夾隔離）**：
    - 本技能資料夾（`skills/exam-forecast/`）僅存放程式碼、預設權重與內建分類範本。
-   - 考生的原始 ZIP/PDF、中繼 JSON 與輸出報告一律放在外部 `--work-dir`（未指定時預設 `~/.gemini/exam-forecast-runs/<科目>/`），確保更新插件時絕不覆蓋考生題庫與分析成果。
+   - 考生的原始 ZIP/PDF、中繼 JSON 與輸出報告一律放在外部 `--work-dir`；未指定 `--work-dir` 時，自動依 `--subject` 與 `--target-exam` 建立獨立考科資料夾：`<base-dir>/<科目名稱>_<目標考試>/`（`--base-dir` 未給時依序讀取環境變數 `EXAM_FORECAST_ROOT` 或 `~/.gemini/exam-forecast-runs/`，例如可將 `EXAM_FORECAST_ROOT` 設為 `D:\develop\AI\exam-forecast-mvp\subjects`）。
+   - 標準考科資料夾結構：
+     - `config/`（選用：`taxonomy.json`、`weights.json`，CLI 會自動優先偵測載入）
+     - `raw/`（原始 ZIP 與 `extracted/`）
+     - `upstream_analysis/`、`structured/`、`signals/`、`outputs/`、`playbook/`
 2. **雙軌擷取零硬耦合**：
    - `ingest` 會自動偵測本機是否安裝 `analyze-exam-subject`；若已安裝則以唯讀子行程呼叫，**若未安裝則自動降級為內建 `pypdf` 盤點與擷取**，在任何環境皆可開箱執行。
 3. **個人備考檔案讀取（非侵入式）**：
@@ -75,14 +79,19 @@ python "<技能目錄>/scripts/cli.py" backtest --work-dir "<工作目錄>" --tr
 - 產出 `backtest_<test_year>_report.md`，對比**多因子模型**與**純歷年高頻 Baseline** 的 `Recall@10 / 15 / 20 / 25` 與 `Lift`，並誠實列出靠外溢／變動訊號救回的題目及漏網題。
 - 預設權重（`templates/weights_default.json`：`freq=0.65, cycle=0.0, spillover=0.25, change=0.10`）係針對四等全選擇題核心盤高度穩定之特性校準；若某考科盲測顯示模型顯著落後 Baseline，應先調整權重或訊號品質並揭露消融結果。
 
-### 7. 產出正式猜題報告（`forecast`）與銜接學習
+### 7. 產出正式猜題報告（`forecast`）與互動式 HTML 儀表板
 ```powershell
 python "<技能目錄>/scripts/cli.py" forecast --work-dir "<工作目錄>" --train-years "108,109,110,111,112,113,114" --spillover-years "114" --target-year 115 --as-of "YYYY-MM-DD" --subject "行政法概要" --target-exam "地方特考四等"
 ```
-- 產出 `forecast_<target_year>_report.md`，包含：
+- 預設同時產出 `outputs/forecast_<target_year>_report.md` 與確定性編譯的 `outputs/forecast_<target_year>_report.html`（含深／淺色模式、70/20/10 策略條、`localStorage` 複習勾選進度、總分排行榜與 A/B/C 分頁篩選）：
   - **A 級（必守核心盤，建議 70% 時間）**
   - **B 級（高潛力年度熱點，建議 20% 時間）**
   - **C 級（新修法／新判決黑馬防突襲，建議 10% 時間）**
   - **實測成本與可行性帳本**
-- 由宿主 AI 針對報告中的 B／C 級強訊號考點，補充 **5 題擬真練習題＋解析**（明確標示為練習題而非歷屆真題）。
-- **無縫銜接**：報告交付後，主動詢問考生想先攻克哪幾個 A／B 級弱點考點，直接交由 `/knowledge-map-learning` 展開深度知識地圖學習！
+- 由宿主 AI 針對報告中的 B／C 級強訊號考點，依 [schema.md](references/schema.md) 規格產出 **5 題擬真單選練習題＋解析**（明確標示為練習題而非歷屆真題）寫入 `outputs/practice_quiz_<target_year>.json`，再執行 `render-html` 將互動測驗頁籤嵌入最終 HTML 儀表板：
+```powershell
+python "<技能目錄>/scripts/cli.py" render-html --work-dir "<工作目錄>" --subject "行政法概要" --target-exam "地方特考四等" --target-year 115
+```
+- **無縫銜接**：報告交付後，主動詢問考生想先攻克哪幾個 A／B 級弱點考點：
+  - 若想將 A／B／C 級考點轉化為**考場秒殺決策樹、速查對照矩陣、誘答陷阱雷達與離線互動手冊**，直接銜接 `/mcq-playbook`；
+  - 若想從頭系統化念通單一觀念與法理脈絡，則銜接 `/knowledge-map-learning` 展開深度知識地圖學習！

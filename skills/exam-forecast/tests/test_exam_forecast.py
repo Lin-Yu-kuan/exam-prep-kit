@@ -1,15 +1,19 @@
 """Unit tests for exam-forecast skill scripts."""
 
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_DIR / "scripts"))
 
 from backtest import run_backtest  # noqa: E402
+from cli import DEFAULT_TAXONOMY, DEFAULT_WEIGHTS, main as cli_main, resolve_config_path, resolve_work_dir  # noqa: E402
+from html_reporter import render_forecast_html  # noqa: E402
 from ingest import classify_pdf_metadata, run_inventory_and_extract  # noqa: E402
 from parse_mcq import (  # noqa: E402
     extract_citations,
@@ -121,6 +125,150 @@ class TestExamForecastSkill(unittest.TestCase):
             p_w.write_text(json.dumps(weights), encoding="utf-8")
             bt = run_backtest(p_ds, p_tax, p_w, None, [113], 114, [114], "2025-11-30")
             self.assertEqual(bt["multi_factor_eval"]["Tier_AB_Coverage"], 1.0)
+
+    def test_resolve_work_dir_per_subject_and_env(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "subjects"
+            wd = resolve_work_dir(None, base, "政治學概要", "地方特考四等")
+            self.assertEqual(wd, (base / "政治學概要_地方特考四等").resolve())
+
+            sanitized = resolve_work_dir(None, base, "法學知識 / 英文", "普考:四等")
+            self.assertEqual(sanitized, (base / "法學知識_英文_普考_四等").resolve())
+
+            explicit = Path(tmp) / "custom_dir"
+            self.assertEqual(
+                resolve_work_dir(explicit, base, "政治學概要", "地方特考四等"),
+                explicit.resolve(),
+            )
+
+            with mock.patch.dict(os.environ, {"EXAM_FORECAST_ROOT": str(base)}):
+                env_wd = resolve_work_dir(None, None, "行政法概要", "地方特考四等")
+                self.assertEqual(env_wd, (base / "行政法概要_地方特考四等").resolve())
+
+    def test_resolve_config_path_precedence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            wd = Path(tmp) / "subj"
+            wd.mkdir(parents=True)
+
+            # Fallback to built-in default when no local config exists
+            self.assertEqual(
+                resolve_config_path(None, wd, "taxonomy.json", DEFAULT_TAXONOMY),
+                DEFAULT_TAXONOMY.resolve(),
+            )
+
+            # <work-dir>/taxonomy.json overrides built-in
+            root_tax = wd / "taxonomy.json"
+            root_tax.write_text("{}", encoding="utf-8")
+            self.assertEqual(
+                resolve_config_path(None, wd, "taxonomy.json", DEFAULT_TAXONOMY),
+                root_tax.resolve(),
+            )
+
+            # <work-dir>/config/taxonomy.json overrides <work-dir>/taxonomy.json
+            cfg_dir = wd / "config"
+            cfg_dir.mkdir()
+            cfg_tax = cfg_dir / "taxonomy.json"
+            cfg_tax.write_text("{}", encoding="utf-8")
+            self.assertEqual(
+                resolve_config_path(None, wd, "taxonomy.json", DEFAULT_TAXONOMY),
+                cfg_tax.resolve(),
+            )
+
+            # Explicit CLI path overrides everything
+            explicit = wd / "custom.json"
+            explicit.write_text("{}", encoding="utf-8")
+            self.assertEqual(
+                resolve_config_path(explicit, wd, "taxonomy.json", DEFAULT_TAXONOMY),
+                explicit.resolve(),
+            )
+            self.assertEqual(
+                resolve_config_path(None, wd, "weights.json", DEFAULT_WEIGHTS),
+                DEFAULT_WEIGHTS.resolve(),
+            )
+
+    def test_render_forecast_html_and_cli_render_html(self) -> None:
+        forecast = {
+            "train_years": [112, 113, 114],
+            "spillover_years": [114],
+            "as_of": "2026-11-28",
+            "weights": {"freq": 0.65, "cycle": 0.0, "spillover": 0.25, "change": 0.1},
+            "signal_summary": {"active_count": 1},
+            "rankings": [
+                {
+                    "topic_id": "ORG-01",
+                    "label": "行政主體</script><script>alert(1)</script>",
+                    "rank": 1,
+                    "tier": "A",
+                    "score": 0.88,
+                    "components": {"S_freq": 1.0, "S_cycle": 0.0, "S_spillover": 0.8, "S_change": 0.0},
+                    "raw": {
+                        "target_hits": 12,
+                        "target_years_active": [112, 113, 114],
+                        "spillover_hits": ["114普考#4"],
+                        "active_signals": [],
+                        "target_examples": ["113_地特四等_Q01"],
+                    },
+                },
+                {
+                    "topic_id": "ORG-04",
+                    "label": "地方制度法",
+                    "rank": 2,
+                    "tier": "C",
+                    "score": 0.35,
+                    "components": {"S_freq": 0.2, "S_cycle": 0.0, "S_spillover": 0.4, "S_change": 0.8},
+                    "raw": {
+                        "target_hits": 2,
+                        "target_years_active": [114],
+                        "spillover_hits": ["114原民四等#7"],
+                        "active_signals": [{"signal_id": "SIG-1", "title": "地制法修正"}],
+                        "target_examples": [],
+                    },
+                },
+            ],
+        }
+        quiz = {
+            "schema_version": 1,
+            "questions": [
+                {
+                    "id": 1,
+                    "tags": ["ORG-04"],
+                    "source": "新修法演練",
+                    "question": "測試題目？",
+                    "options": [{"key": "A", "text": "甲"}, {"key": "B", "text": "乙"}],
+                    "answer": "B",
+                    "explanation": "解析",
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            wd = Path(tmp) / "政治學概要_地方特考四等"
+            (wd / "outputs").mkdir(parents=True)
+            fc_path = wd / "outputs" / "forecast_115.json"
+            fc_path.write_text(json.dumps(forecast, ensure_ascii=False), encoding="utf-8")
+
+            # Without quiz: quiz tab should be hidden
+            no_quiz_html = wd / "outputs" / "no_quiz.html"
+            render_forecast_html(forecast, 115, no_quiz_html, subject="政治學概要", target_exam="地方特考四等")
+            html_no_quiz = no_quiz_html.read_text(encoding="utf-8")
+            self.assertIn('class="tab-btn hidden" role="tab" aria-selected="false" data-tab="quiz"', html_no_quiz)
+            self.assertNotIn("</script><script>alert(1)</script>", html_no_quiz)
+            self.assertIn("themeToggleBtn", html_no_quiz)
+
+            # With quiz via cli render-html
+            quiz_path = wd / "outputs" / "practice_quiz_115.json"
+            quiz_path.write_text(json.dumps(quiz, ensure_ascii=False), encoding="utf-8")
+            rc = cli_main([
+                "render-html",
+                "--work-dir", str(wd),
+                "--subject", "政治學概要",
+                "--target-exam", "地方特考四等",
+                "--target-year", "115",
+            ])
+            self.assertEqual(rc, 0)
+            out_html = (wd / "outputs" / "forecast_115_report.html").read_text(encoding="utf-8")
+            self.assertIn("考前擬真單選實戰", out_html)
+            self.assertIn("測試題目？", out_html)
+            self.assertIn("forecast_115_checked_", out_html)
 
 
 if __name__ == "__main__":
