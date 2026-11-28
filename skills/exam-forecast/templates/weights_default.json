@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "weights": {
+    "freq": 0.65,
+    "cycle": 0.0,
+    "spillover": 0.25,
+    "change": 0.10
+  },
+  "spillover_exam_weights": {
+    "普考": 1.5,
+    "司特四等": 1.2,
+    "原民四等": 1.2,
+    "身障四等": 1.0,
+    "關務四等": 1.0
+  },
+  "tiers": {
+    "tier_a_top_n": 12,
+    "tier_b_top_n": 24,
+    "tier_c_min_signal_or_spillover": 0.25
+  },
+  "signal_recency_months": {
+    "full_weight_max_months": 18,
+    "half_weight_max_months": 24,
+    "old_weight": 0.2
+  }
+}
