@@ -449,6 +449,200 @@ class TestMcqPlaybook(unittest.TestCase):
             self.assertIn("toggleCardDone", html_text)
             self.assertIn("undoneFilterBtn", html_text)
 
+    def test_multi_credit_and_bonus_answers_validation(self) -> None:
+        pack = {
+            "topic_id": "T-MULTI",
+            "active_signals": [],
+            "validation_questions": [
+                {"question_id": "Q1", "answer": "C或D"},
+                {"question_id": "Q2", "answer": "一律給分"},
+            ],
+            "history_questions": [],
+        }
+        base_card = {
+            "schema_version": 1,
+            "topic_id": "T-MULTI",
+            "topic_label": "更正答案驗證測試",
+            "domain": "測試",
+            "tier": "A",
+            "rank": 1,
+            "score": 0.9,
+            "card_type": "matrix_card",
+            "triage_reason": "test",
+            "triggers": ["關鍵字"],
+            "quick_matrix": {"title": "t", "headers": ["A", "B"], "rows": [["1", "2"]]},
+            "trap_radar": [
+                {"trap_name": "t1", "distractor_pattern": "p1", "counter_rule": "c1", "evidence_qids": ["Q1"]},
+                {"trap_name": "t2", "distractor_pattern": "p2", "counter_rule": "c2", "evidence_qids": ["Q2"]},
+            ],
+            "noise_questions": [],
+            "dry_run": [
+                {
+                    "question_id": "Q1",
+                    "summary": "雙答案更正題",
+                    "path_taken": "推導 C",
+                    "predicted_answer": "C",
+                    "official_answer": "C或D",
+                    "passed": True,
+                    "note": "",
+                },
+                {
+                    "question_id": "Q2",
+                    "summary": "一律給分題",
+                    "path_taken": "推導 B",
+                    "predicted_answer": "B",
+                    "official_answer": "一律給分",
+                    "passed": True,
+                    "note": "",
+                },
+            ],
+        }
+        res_ok = validate_card(base_card, pack=pack, min_dry_run=2)
+        self.assertTrue(res_ok["ok"], res_ok["errors"])
+
+        # Lying about official_answer (writing "C" instead of "C或D") must still fail
+        lying_card = dict(base_card)
+        lying_card["dry_run"] = [
+            dict(base_card["dry_run"][0], official_answer="C"),
+            base_card["dry_run"][1],
+        ]
+        res_lie = validate_card(lying_card, pack=pack, min_dry_run=2)
+        self.assertFalse(res_lie["ok"])
+        self.assertTrue(any("official_answer mismatch" in e for e in res_lie["errors"]))
+
+    def test_non_law_terminology_and_passage_propagation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wd = root / "work"
+            (wd / "config").mkdir(parents=True)
+            (wd / "outputs").mkdir(parents=True)
+            (wd / "structured").mkdir(parents=True)
+            (wd / "signals").mkdir(parents=True)
+
+            (wd / "config" / "profile.json").write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "archetype": "theory_mcq",
+                    "terminology": {
+                        "signal_card_label": "C 型｜變動／時事紅燈卡",
+                        "signal_card_short": "變動紅燈",
+                        "signal_section_heading": "⚠️ 近期變動／時事紅燈區",
+                        "old_rule_label": "舊觀念／舊制誤區",
+                        "new_rule_label": "現行趨勢／最新結論",
+                    },
+                }, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            (wd / "config" / "taxonomy.json").write_text(
+                json.dumps({
+                    "topics": [{"topic_id": "ADM-01", "preferred_card_type": "decision_tree"}]
+                }, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            (wd / "outputs" / "forecast_115.json").write_text(
+                json.dumps({
+                    "train_years": [113],
+                    "spillover_years": [114],
+                    "as_of": "2026-11-28",
+                    "rankings": [{
+                        "topic_id": "ADM-01",
+                        "domain": "公共管理",
+                        "label": "政府數位轉型",
+                        "rank": 1,
+                        "tier": "C",
+                        "score": 0.45,
+                        "components": {"S_freq": 0.2, "S_cycle": 0.3, "S_spillover": 0.3, "S_change": 0.8},
+                        "raw": {"active_signals": [{"signal_id": "SIG-POL-1", "title": "數位治理綱領", "published_date": "2026-01-10", "effective_weight": 1.0}]},
+                    }],
+                }, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            (wd / "structured" / "mcq_annotated.json").write_text(
+                json.dumps({
+                    "papers": [{
+                        "paper_id": "114_高考三級",
+                        "year": 114,
+                        "exam_group": "高考三級",
+                        "is_target": True,
+                        "questions": [{
+                            "question_id": "114_高考三級_Q24",
+                            "question_number": 24,
+                            "year": 114,
+                            "exam_group": "高考三級",
+                            "is_target": True,
+                            "primary_topic": "ADM-01",
+                            "secondary_topics": [],
+                            "passage_context": "某縣政府導入 AI 輔助審核機制以縮短民眾申請時程。",
+                            "stem": "承上題組，該做法最符合下列何種治理概念？",
+                            "options": {"A": "官僚僵化", "B": "數位治理", "C": "目標錯置", "D": "集權控制"},
+                            "answer": "B",
+                        }],
+                    }]
+                }, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            (wd / "signals" / "change_signals.json").write_text(
+                json.dumps({
+                    "signals": [{
+                        "signal_id": "SIG-POL-1",
+                        "type": "policy_trend",
+                        "title": "數位治理綱領",
+                        "published_date": "2026-01-10",
+                        "mapped_topic_ids": ["ADM-01"],
+                        "source_url": "https://example.gov.tw/",
+                    }]
+                }, ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+            out_dir = root / "playbook"
+            extract_packs(wd, out_dir)
+            pack = json.loads((out_dir / "packs" / "ADM-01.json").read_text(encoding="utf-8"))
+            self.assertIn("AI 輔助審核機制", pack["validation_questions"][0]["passage_context"])
+
+            card = {
+                "schema_version": 1,
+                "topic_id": "ADM-01",
+                "topic_label": "政府數位轉型",
+                "domain": "公共管理",
+                "tier": "C",
+                "rank": 1,
+                "score": 0.45,
+                "card_type": "signal_alert",
+                "triage_reason": "配合政策趨勢切換紅燈卡",
+                "triggers": ["數位治理", "AI 輔助審核"],
+                "signal_alerts": [{
+                    "signal_id": "SIG-POL-1",
+                    "title": "數位治理綱領",
+                    "old_rule_warning": "傳統電子化政府僅止於線上表單下載",
+                    "new_rule_conclusion": "現行強調資料治理與跨機關 AI 流程再造",
+                }],
+                "trap_radar": [
+                    {"trap_name": "混淆電子化與數位治理", "distractor_pattern": "將純數位掃描視為數位轉型", "counter_rule": "需包含流程再造", "evidence_qids": ["114_高考三級_Q24"]},
+                    {"trap_name": "誤選集權控制", "distractor_pattern": "把標準化誤認集權", "counter_rule": "以民眾便利為核心", "evidence_qids": ["114_高考三級_Q24"]},
+                ],
+                "noise_questions": [],
+                "dry_run": [{
+                    "question_id": "114_高考三級_Q24",
+                    "summary": "縣府導入 AI 審核",
+                    "path_taken": "紅燈區現行結論 -> 數位治理",
+                    "predicted_answer": "B",
+                    "official_answer": "B",
+                    "passed": True,
+                    "note": "",
+                }],
+            }
+            (out_dir / "cards" / "ADM-01.json").write_text(json.dumps(card, ensure_ascii=False), encoding="utf-8")
+            self.assertEqual(cli_main(["validate", "--out-dir", str(out_dir)]), 0)
+            self.assertEqual(cli_main(["build", "--out-dir", str(out_dir), "--subject", "行政學", "--target-exam", "115高考三級"]), 0)
+
+            md_text = (out_dir / "playbook_handbook.md").read_text(encoding="utf-8")
+            html_text = (out_dir / "playbook_handbook.html").read_text(encoding="utf-8")
+            self.assertIn("C 型｜變動／時事紅燈卡", md_text)
+            self.assertIn("舊觀念／舊制誤區", md_text)
+            self.assertIn("變動紅燈", html_text)
+            self.assertNotIn("新法紅燈", html_text)
+
 
 if __name__ == "__main__":
     unittest.main()

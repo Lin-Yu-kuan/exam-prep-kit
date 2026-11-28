@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 
 DECISION_TREE_KEYWORDS = re.compile(
-    r"(區分|救濟|類型|要件|管轄|委任|委託|委辦|處分|訴訟|撤銷|廢止|附款|責任|賠償|原則|構成|爭議|順序)"
+    r"(區分|比較|救濟|類型|要件|流程|步驟|判斷|歸屬|途徑|管轄|委任|委託|委辦|處分|訴訟|"
+    r"撤銷|廢止|附款|責任|賠償|原則|構成|爭議|順序|模型|學派|推導|效果|移動|分錄)"
 )
 
 
@@ -25,7 +26,7 @@ def resolve_inputs(
     dataset_path: Path | None = None,
     signals_path: Path | None = None,
 ) -> dict[str, Path | None]:
-    """Auto-discover forecast JSON, annotated MCQ dataset, and optional change signals."""
+    """Auto-discover forecast JSON, annotated MCQ dataset, signals, and optional config files."""
     wd = work_dir.resolve()
 
     if forecast_path is None:
@@ -71,14 +72,23 @@ def resolve_inputs(
         if not signals_path.is_file():
             raise FileNotFoundError(f"Signals file not found: {signals_path}")
 
+    taxonomy_path = _find_first_existing([wd / "config" / "taxonomy.json", wd / "taxonomy.json"])
+    profile_path = _find_first_existing([wd / "config" / "profile.json", wd / "profile.json"])
+
     return {
         "forecast": forecast_path,
         "dataset": dataset_path,
         "signals": signals_path,
+        "taxonomy": taxonomy_path,
+        "profile": profile_path,
     }
 
 
-def _suggest_card_type(ranking: dict[str, Any], active_signals: list[dict[str, Any]]) -> str:
+def _suggest_card_type(
+    ranking: dict[str, Any],
+    active_signals: list[dict[str, Any]],
+    preferred_card_type: str | None = None,
+) -> str:
     """Heuristically recommend decision_tree, matrix_card, or signal_alert."""
     tier = ranking.get("tier", "A")
     s_change = float(ranking.get("components", {}).get("S_change", 0.0) or 0.0)
@@ -86,6 +96,8 @@ def _suggest_card_type(ranking: dict[str, Any], active_signals: list[dict[str, A
 
     if (tier == "C" and active_signals) or s_change >= 0.4:
         return "signal_alert"
+    if preferred_card_type in ("decision_tree", "matrix_card", "signal_alert"):
+        return preferred_card_type
     if DECISION_TREE_KEYWORDS.search(label):
         return "decision_tree"
     return "matrix_card"
@@ -118,7 +130,7 @@ def _merge_signals(
 
 
 def _build_question_record(paper: dict[str, Any], q: dict[str, Any], match_role: str) -> dict[str, Any]:
-    return {
+    rec: dict[str, Any] = {
         "question_id": q.get("question_id"),
         "paper_id": paper.get("paper_id"),
         "year": q.get("year", paper.get("year")),
@@ -132,6 +144,11 @@ def _build_question_record(paper: dict[str, Any], q: dict[str, Any], match_role:
         "citations": q.get("citations", {}),
         "annotation_reason": q.get("annotation_reason", ""),
     }
+    if q.get("passage_context"):
+        rec["passage_context"] = q["passage_context"]
+    if q.get("warnings"):
+        rec["warnings"] = q["warnings"]
+    return rec
 
 
 def extract_packs(
@@ -154,6 +171,19 @@ def extract_packs(
     forecast_data = json.loads(resolved["forecast"].read_text(encoding="utf-8"))
     dataset_data = json.loads(resolved["dataset"].read_text(encoding="utf-8"))
 
+    preferred_types: dict[str, str] = {}
+    if resolved["taxonomy"] is not None:
+        tax_data = json.loads(resolved["taxonomy"].read_text(encoding="utf-8"))
+        for t in tax_data.get("topics", []):
+            if t.get("topic_id") and t.get("preferred_card_type"):
+                preferred_types[str(t["topic_id"])] = str(t["preferred_card_type"])
+
+    terminology: dict[str, Any] | None = None
+    if resolved["profile"] is not None:
+        prof_data = json.loads(resolved["profile"].read_text(encoding="utf-8"))
+        if isinstance(prof_data.get("terminology"), dict):
+            terminology = prof_data["terminology"]
+
     signal_catalog: dict[str, dict[str, Any]] = {}
     if resolved["signals"] is not None:
         sig_data = json.loads(resolved["signals"].read_text(encoding="utf-8"))
@@ -172,7 +202,6 @@ def extract_packs(
         if top is not None and top > 0:
             selected = selected[:top]
 
-    # Index questions by topic_id across all papers
     topic_questions: dict[str, list[dict[str, Any]]] = {}
     for paper in dataset_data.get("papers", []):
         for q in paper.get("questions", []):
@@ -222,7 +251,7 @@ def extract_packs(
 
         raw_sigs = ranking.get("raw", {}).get("active_signals", [])
         merged_sigs = _merge_signals(raw_sigs, signal_catalog)
-        suggested = _suggest_card_type(ranking, merged_sigs)
+        suggested = _suggest_card_type(ranking, merged_sigs, preferred_types.get(tid))
 
         pack_obj = {
             "schema_version": 1,
@@ -259,7 +288,7 @@ def extract_packs(
             }
         )
 
-    manifest = {
+    manifest: dict[str, Any] = {
         "schema_version": 1,
         "work_dir": str(work_dir.resolve()),
         "out_dir": str(out_resolved),
@@ -274,6 +303,8 @@ def extract_packs(
         "pack_count": len(manifest_items),
         "topics": manifest_items,
     }
+    if terminology:
+        manifest["terminology"] = terminology
     manifest_file = packs_dir / "manifest.json"
     manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 

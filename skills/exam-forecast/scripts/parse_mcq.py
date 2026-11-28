@@ -1,4 +1,4 @@
-"""Parse 50-question Taiwan MOEX MCQ papers and pair official/corrected answers."""
+"""Parse Taiwan MOEX MCQ & mixed-format papers and pair official/corrected answers."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ PUA_OPTION_MAP = str.maketrans({
 HEADER_NOISE_PATTERNS = [
     re.compile(r"^代號[:：].*$", re.MULTILINE),
     re.compile(r"^頁次[:：].*$", re.MULTILINE),
-    re.compile(r"^\d{2,3}年(?:特種考試|公務人員|普通考試).*$", re.MULTILINE),
+    re.compile(r"^\d{2,3}年(?:特種考試|公務人員|普通考試|高等考試).*$", re.MULTILINE),
     re.compile(r"^等\s*別[:：].*$", re.MULTILINE),
     re.compile(r"^類\s*科[:：].*$", re.MULTILINE),
     re.compile(r"^科\s*目[:：].*$", re.MULTILINE),
@@ -34,21 +34,94 @@ HEADER_NOISE_PATTERNS = [
     re.compile(r"^乙、測驗題部分.*$", re.MULTILINE),
 ]
 
-STATUTE_RE = re.compile(
-    r"(行政程序法|行政罰法|行政執行法|訴願法|行政訴訟法|國家賠償法|地方制度法|"
-    r"公務員懲戒法|公務人員考績法|公務人員保障法|公務人員任用法|公務員服務法|"
-    r"公務人員行政中立法|政府資訊公開法|中央法規標準法|中央行政機關組織基準法|"
-    r"土地徵收條例|憲法增修條文|憲法|民法|刑法|民事訴訟法|刑事訴訟法)"
-    r"(?:第\s*(\d+(?:之\d+)?)\s*條)?"
+BASE_STATUTE_NAMES = (
+    "行政程序法",
+    "行政罰法",
+    "行政執行法",
+    "訴願法",
+    "行政訴訟法",
+    "國家賠償法",
+    "地方制度法",
+    "公務員懲戒法",
+    "公務人員考績法",
+    "公務人員保障法",
+    "公務人員任用法",
+    "公務員服務法",
+    "公務人員行政中立法",
+    "政府資訊公開法",
+    "中央法規標準法",
+    "中央行政機關組織基準法",
+    "土地徵收條例",
+    "憲法增修條文",
+    "憲法",
+    "民法",
+    "刑法",
+    "民事訴訟法",
+    "刑事訴訟法",
+)
+
+BOOK_STATUTE_RE = re.compile(
+    r"《([^》\n]{2,24}?(?:法|條例|細則|準則|辦法|規則|通則|綱要))》(?:\s*第\s*(\d+(?:之\d+)?)\s*條)?"
 )
 INTERP_RE = re.compile(r"(?:司法院)?釋字第\s*(\d+)\s*號")
 CONST_JUDG_RE = re.compile(r"(\d{2,3})\s*年憲判字第\s*(\d+)\s*號")
 GRAND_CHAMBER_RE = re.compile(r"(?:最高(?:行政)?法院)?(\d{2,3})\s*年度?(大字|判字)第\s*(\d+)\s*號")
 
+MIXED_MCQ_SECTION_RE = re.compile(r"(?:^|\n)\s*(?:乙|貳)[、．.\s]*(?:測驗題部分|測驗式試題)[^\n]*")
+PASSAGE_HEADER_RE = re.compile(
+    r"(?:請依下文回答第?\s*(\d{1,3})\s*題?\s*(?:至|～|~|-|到)\s*第?\s*(\d{1,3})\s*題"
+    r"|第\s*(\d{1,3})\s*題?\s*(?:至|～|~|-|到)\s*第?\s*(\d{1,3})\s*題為題組)[：:。，\s]*",
+    re.MULTILINE,
+)
+VISUAL_REF_RE = re.compile(r"(如下圖|如右圖|如左圖|如附圖|由下圖|依下圖|如下表|如附表|如圖所示)")
+
+
+def extract_law_names_from_taxonomy(taxonomy: dict[str, Any] | None) -> list[str]:
+    """Extract unique statute/regulation names from taxonomy topic definitions."""
+    if not taxonomy:
+        return []
+    names: list[str] = []
+    seen: set[str] = set()
+    for topic in taxonomy.get("topics", []):
+        for entry in topic.get("statutes", []):
+            cleaned = re.sub(r"第\s*\d+(?:之\d+)?\s*條.*$", "", str(entry).strip()).strip("《》 ")
+            if len(cleaned) >= 2 and cleaned not in seen:
+                seen.add(cleaned)
+                names.append(cleaned)
+    return names
+
+
+def build_statute_regex(extra_law_names: list[str] | None = None) -> re.Pattern[str]:
+    """Compile statute citation regex combining base laws and subject-specific laws."""
+    all_names = list(BASE_STATUTE_NAMES)
+    seen = set(all_names)
+    for name in extra_law_names or []:
+        cleaned = str(name).strip("《》 ")
+        if len(cleaned) >= 2 and cleaned not in seen:
+            seen.add(cleaned)
+            all_names.append(cleaned)
+    all_names.sort(key=len, reverse=True)
+    escaped = "|".join(re.escape(n) for n in all_names)
+    return re.compile(rf"({escaped})(?:第\s*(\d+(?:之\d+)?)\s*條)?")
+
+
+STATUTE_RE = build_statute_regex()
+
 
 def _normalize_fullwidth_alpha(text: str) -> str:
     trans = str.maketrans("ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺ", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
     return text.translate(PUA_OPTION_MAP).translate(trans)
+
+
+def slice_mcq_section(pages_text: list[str], mixed_paper_mode: str = "auto") -> tuple[list[str], bool]:
+    """Strip preceding essay section when paper contains an explicit MCQ section header."""
+    if mixed_paper_mode == "full":
+        return pages_text, False
+    joined = "\n".join(pages_text).replace("\r\n", "\n").replace("\r", "\n")
+    m = MIXED_MCQ_SECTION_RE.search(joined)
+    if m:
+        return [joined[m.end():]], True
+    return pages_text, False
 
 
 def normalize_moex_text(text: str) -> str:
@@ -61,17 +134,19 @@ def normalize_moex_text(text: str) -> str:
     return text.strip()
 
 
-def extract_citations(text: str) -> dict[str, list[str]]:
+def extract_citations(text: str, statute_re: re.Pattern[str] | None = None) -> dict[str, list[str]]:
     """Extract statute citations, J.Y. Interpretations, Constitutional Judgments, and Grand Chamber rulings."""
+    active_re = statute_re or STATUTE_RE
     statutes: list[str] = []
     seen_s: set[str] = set()
-    for m in STATUTE_RE.finditer(text):
-        law = m.group(1)
-        art = m.group(2)
-        item = f"{law}第{art}條" if art else law
-        if item not in seen_s:
-            seen_s.add(item)
-            statutes.append(item)
+    for pat in (active_re, BOOK_STATUTE_RE):
+        for m in pat.finditer(text):
+            law = m.group(1)
+            art = m.group(2)
+            item = f"{law}第{art}條" if art else law
+            if item not in seen_s:
+                seen_s.add(item)
+                statutes.append(item)
 
     return {
         "statutes": statutes,
@@ -103,71 +178,132 @@ def _split_stem_and_options(q_body: str) -> tuple[str, dict[str, str]]:
     return stem, options
 
 
-def parse_mcq_questions(pages_text: list[str], expected_total: int = 50) -> list[dict[str, Any]]:
-    """Parse sequential MCQ items from PDF pages."""
-    combined = "\n".join(normalize_moex_text(p) for p in pages_text)
-    q_start_re = re.compile(r"(?:^|\n)\s*([1-9]|[1-9]\d)(?:[\s\.、]+)(?=\S)")
+def _parse_passage_match(m: re.Match[str]) -> tuple[int, int]:
+    s = m.group(1) or m.group(3)
+    e = m.group(2) or m.group(4)
+    return int(s), int(e)
+
+
+def _detect_question_warnings(stem: str, options: dict[str, str]) -> list[str]:
+    warnings: list[str] = []
+    combined = stem + " " + " ".join(options.values())
+    if VISUAL_REF_RE.search(combined):
+        warnings.append("references_figure_or_table")
+    if len(options) == 4 and any(not str(v).strip() for v in options.values()):
+        warnings.append("empty_option_text")
+    return warnings
+
+
+def parse_mcq_questions(
+    pages_text: list[str],
+    expected_total: int | None = 50,
+    mixed_paper_mode: str = "auto",
+    enable_passage_inheritance: bool = True,
+    flag_visual_or_formula_gaps: bool = True,
+    statute_re: re.Pattern[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Parse sequential MCQ items from PDF pages (supporting mixed papers & passage groups)."""
+    sliced_pages, _ = slice_mcq_section(pages_text, mixed_paper_mode=mixed_paper_mode)
+    combined = "\n".join(normalize_moex_text(p) for p in sliced_pages)
+    max_q = 120 if (expected_total is None or expected_total <= 0) else expected_total
+
+    q_start_re = re.compile(r"(?:^|\n)\s*([1-9]\d{0,2})(?:[\s\.、]+)(?=\S)")
     matches = list(q_start_re.finditer(combined))
 
     filtered: list[tuple[int, int, int]] = []
     expected = 1
     for m in matches:
         num = int(m.group(1))
-        if num > expected_total:
+        if num > max_q:
             continue
-        if num == expected or (expected <= expected_total and expected < num <= expected + 3):
+        if num == expected or (expected <= max_q and expected < num <= expected + 3):
             filtered.append((num, m.start(), m.end()))
             expected = num + 1
+
+    passages: list[tuple[int, int, str]] = []
+    if enable_passage_inheritance and filtered:
+        preamble = combined[:filtered[0][1]]
+        m_pre = PASSAGE_HEADER_RE.search(preamble)
+        if m_pre:
+            sq, eq = _parse_passage_match(m_pre)
+            ptext = re.sub(r"\s+", " ", preamble[m_pre.end():]).strip()
+            if ptext:
+                passages.append((sq, eq, ptext))
 
     questions: list[dict[str, Any]] = []
     for idx, (qnum, _ms, body_start) in enumerate(filtered):
         body_end = filtered[idx + 1][1] if idx + 1 < len(filtered) else len(combined)
         raw_block = combined[body_start:body_end].strip()
-        stem, options = _split_stem_and_options(raw_block)
-        questions.append({
+
+        clean_block = raw_block
+        if enable_passage_inheritance:
+            m_tail = PASSAGE_HEADER_RE.search(raw_block)
+            if m_tail:
+                clean_block = raw_block[:m_tail.start()].strip()
+                sq, eq = _parse_passage_match(m_tail)
+                ptext = re.sub(r"\s+", " ", raw_block[m_tail.end():]).strip()
+                if ptext:
+                    passages.append((sq, eq, ptext))
+
+        stem, options = _split_stem_and_options(clean_block)
+        q_entry: dict[str, Any] = {
             "question_number": qnum,
             "stem": stem,
             "options": options,
-            "citations": extract_citations(raw_block),
-            "raw_length": len(raw_block),
-        })
+            "citations": extract_citations(clean_block, statute_re=statute_re),
+            "raw_length": len(clean_block),
+        }
+        if flag_visual_or_formula_gaps:
+            q_warnings = _detect_question_warnings(stem, options)
+            if q_warnings:
+                q_entry["warnings"] = q_warnings
+        questions.append(q_entry)
+
+    if enable_passage_inheritance and passages:
+        for sq, eq, ptext in passages:
+            for q in questions:
+                if sq <= q["question_number"] <= eq:
+                    q["passage_context"] = ptext
+                    q["passage_range"] = [sq, eq]
+
     return questions
 
 
-def parse_answer_sheet(pages_text: list[str], expected_total: int = 50) -> dict[int, str]:
+def parse_answer_sheet(pages_text: list[str], expected_total: int | None = 50) -> dict[int, str]:
     """Parse MOEX official/corrected answer PDF into {question_number: answer_str}."""
+    max_q = 120 if (expected_total is None or expected_total <= 0) else expected_total
     full = _normalize_fullwidth_alpha("\n".join(pages_text))
     answers: dict[int, str] = {}
 
     lines = [ln.strip() for ln in full.splitlines() if ln.strip()]
     for i, ln in enumerate(lines):
         if "題號" in ln:
-            nums = [int(x) for x in re.findall(r"第(\d{1,2})題", ln)]
+            nums = [int(x) for x in re.findall(r"第(\d{1,3})題", ln)]
             if not nums:
-                nums = [int(x) for x in re.findall(r"\b(\d{1,2})\b", ln)]
+                nums = [int(x) for x in re.findall(r"\b(\d{1,3})\b", ln)]
             if nums and i + 1 < len(lines) and lines[i + 1].startswith("答案"):
                 ans_line = lines[i + 1][len("答案"):].strip()
                 tokens = re.findall(r"(?:[A-D](?:或[A-D])?)|#|一律給分", ans_line)
                 if len(tokens) >= len(nums):
                     for q, tok in zip(nums, tokens):
-                        if 1 <= q <= expected_total:
+                        if 1 <= q <= max_q:
                             answers[q] = tok
 
-    if len(answers) < int(expected_total * 0.8):
+    if len(answers) < int(max_q * 0.8):
         explicit = re.findall(
-            r"第\s*(\d{1,2})\s*題[^\nA-D#一律給分]*?([A-D](?:\s*或\s*[A-D])?|#|一律給分)",
+            r"第\s*(\d{1,3})\s*題[^\nA-D#一律給分]*?([A-D](?:\s*或\s*[A-D])?|#|一律給分)",
             full,
         )
         for q_s, ans in explicit:
             q = int(q_s)
-            if 1 <= q <= expected_total and q not in answers:
+            if 1 <= q <= max_q and q not in answers:
                 answers[q] = ans.replace(" ", "")
 
-    if len(answers) < int(expected_total * 0.8):
-        pairs = re.findall(r"\b([1-9]|[1-9]\d)\b[\s\.、:：]+([A-D]|#)\b", full)
+    if len(answers) < int(max_q * 0.8):
+        pairs = re.findall(r"\b([1-9]\d{0,2})\b[\s\.、:：]+([A-D]|#)\b", full)
         for q_s, tok in pairs:
             q = int(q_s)
-            if 1 <= q <= expected_total and q not in answers:
+            if 1 <= q <= max_q and q not in answers:
                 answers[q] = tok
 
     note_section = full
@@ -176,16 +312,16 @@ def parse_answer_sheet(pages_text: list[str], expected_total: int = 50) -> dict[
         note_section = m_note.group(1)
 
     for m in re.finditer(
-        r"第\s*(\d{1,2})\s*題[^，。\n]*?(?:更正為|答)\s*([A-D](?:[、或及][A-D])*)",
+        r"第\s*(\d{1,3})\s*題[^，。\n]*?(?:更正為|答)\s*([A-D](?:[、或及][A-D])*)",
         note_section,
     ):
         q = int(m.group(1))
-        if 1 <= q <= expected_total:
+        if 1 <= q <= max_q:
             answers[q] = m.group(2)
 
-    for m in re.finditer(r"第\s*(\d{1,2})\s*題[^，。\n]*?一律給分", note_section):
+    for m in re.finditer(r"第\s*(\d{1,3})\s*題[^，。\n]*?一律給分", note_section):
         q = int(m.group(1))
-        if 1 <= q <= expected_total:
+        if 1 <= q <= max_q:
             answers[q] = "一律給分"
 
     return dict(sorted(answers.items()))
@@ -207,18 +343,44 @@ def build_mcq_dataset(
     extraction_path: Path,
     selection_path: Path,
     output_path: Path,
-    expected_questions_per_paper: int = 50,
+    expected_questions_per_paper: int | str = 50,
+    taxonomy_path: Path | None = None,
+    profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build structured MCQ dataset pairing questions and official/corrected answers."""
     ext_data = json.loads(extraction_path.read_text(encoding="utf-8"))
     sel_data = json.loads(selection_path.read_text(encoding="utf-8"))
     target_keyword = sel_data.get("target_keyword", "地方")
+    active_profile = profile or sel_data.get("profile")
+    ingestion_cfg = active_profile.get("ingestion") if active_profile else None
+    parsing_cfg = (active_profile or {}).get("parsing") or {}
+
+    mixed_paper_mode = str(parsing_cfg.get("mixed_paper_mode", "auto"))
+    enable_passage = bool(parsing_cfg.get("enable_passage_inheritance", True))
+    flag_visual = bool(parsing_cfg.get("flag_visual_or_formula_gaps", True))
+
+    extra_laws: list[str] = list(parsing_cfg.get("extra_statute_names") or [])
+    if taxonomy_path is not None and taxonomy_path.is_file():
+        tax_data = json.loads(taxonomy_path.read_text(encoding="utf-8"))
+        extra_laws.extend(extract_law_names_from_taxonomy(tax_data))
+    statute_re = build_statute_regex(extra_laws) if extra_laws else STATUTE_RE
+
+    auto_expected = (
+        expected_questions_per_paper is None
+        or str(expected_questions_per_paper).strip().lower() == "auto"
+        or (isinstance(expected_questions_per_paper, int) and expected_questions_per_paper <= 0)
+    )
+    fixed_expected = None if auto_expected else int(expected_questions_per_paper)
 
     doc_by_sha = {d["sha256"]: d for d in ext_data.get("documents", [])}
     papers_by_key: dict[tuple[int | None, str], dict[str, Any]] = {}
 
     for src in sel_data.get("selected_sources", []):
-        meta = classify_pdf_metadata(src["relative_path"], target_keyword=target_keyword)
+        meta = classify_pdf_metadata(
+            src["relative_path"],
+            target_keyword=target_keyword,
+            ingestion_cfg=ingestion_cfg,
+        )
         key = (meta["year"], meta["exam_group"])
         bucket = papers_by_key.setdefault(
             key,
@@ -249,25 +411,49 @@ def build_mcq_dataset(
             validation_issues.append({"year": year, "exam_group": exam_group, "issue": "missing_question_pdf"})
             continue
 
-        q_src = bucket["question_sources"][0]
-        q_doc = doc_by_sha.get(q_src["sha256"], {})
-        parsed_qs = parse_mcq_questions([p.get("text", "") for p in q_doc.get("pages", [])], expected_questions_per_paper)
-
+        ans_scan_limit = None if auto_expected else fixed_expected
         off_ans: dict[int, str] = {}
         for a_src in bucket["official_answer_sources"]:
             layout_pages = _extract_layout_pages(Path(a_src["path"]))
             pages = layout_pages if layout_pages else [p.get("text", "") for p in doc_by_sha.get(a_src["sha256"], {}).get("pages", [])]
-            off_ans.update(parse_answer_sheet(pages, expected_questions_per_paper))
+            off_ans.update(parse_answer_sheet(pages, ans_scan_limit))
 
         corr_ans: dict[int, str] = {}
         for c_src in bucket["corrected_answer_sources"]:
             layout_pages = _extract_layout_pages(Path(c_src["path"]))
             pages = layout_pages if layout_pages else [p.get("text", "") for p in doc_by_sha.get(c_src["sha256"], {}).get("pages", [])]
-            corr_ans.update(parse_answer_sheet(pages, expected_questions_per_paper))
+            corr_ans.update(parse_answer_sheet(pages, ans_scan_limit))
+
+        max_ans_q = max(list(off_ans.keys()) + list(corr_ans.keys()), default=0)
+        q_parse_limit = (max_ans_q if max_ans_q > 0 else None) if auto_expected else fixed_expected
+
+        q_src = bucket["question_sources"][0]
+        q_doc = doc_by_sha.get(q_src["sha256"], {})
+        raw_pages = [p.get("text", "") for p in q_doc.get("pages", [])]
+        _, is_mixed = slice_mcq_section(raw_pages, mixed_paper_mode=mixed_paper_mode)
+        parsed_qs = parse_mcq_questions(
+            raw_pages,
+            expected_total=q_parse_limit,
+            mixed_paper_mode=mixed_paper_mode,
+            enable_passage_inheritance=enable_passage,
+            flag_visual_or_formula_gaps=flag_visual,
+            statute_re=statute_re,
+        )
+
+        if auto_expected:
+            if max_ans_q > 0:
+                paper_expected = max_ans_q
+            elif len(parsed_qs) in (15, 20, 25, 30, 40, 50, 60, 75, 80, 100):
+                paper_expected = len(parsed_qs)
+            else:
+                paper_expected = 50
+        else:
+            paper_expected = int(fixed_expected)
 
         paper_id = f"{year}_{exam_group}"
         missing_ans: list[int] = []
         missing_opts: list[int] = []
+        visual_warning_qnums: list[int] = []
 
         for q in parsed_qs:
             qnum = q["question_number"]
@@ -286,15 +472,19 @@ def build_mcq_dataset(
                 missing_ans.append(qnum)
             if len(q["options"]) < 4:
                 missing_opts.append(qnum)
+            if q.get("warnings"):
+                visual_warning_qnums.append(qnum)
 
         status = "ok"
-        if len(parsed_qs) != expected_questions_per_paper or missing_ans or missing_opts:
+        if len(parsed_qs) != paper_expected or missing_ans or missing_opts:
             status = "needs_manual_check"
             validation_issues.append({
                 "paper_id": paper_id,
+                "expected_count": paper_expected,
                 "parsed_count": len(parsed_qs),
                 "missing_answers": missing_ans[:10],
                 "missing_options": missing_opts[:10],
+                "visual_warnings": visual_warning_qnums[:10],
                 "source": q_src["relative_path"],
             })
 
@@ -304,6 +494,8 @@ def build_mcq_dataset(
             "year": year,
             "exam_group": exam_group,
             "is_target": bucket["is_target"],
+            "is_mixed_paper": is_mixed,
+            "expected_count": paper_expected,
             "question_file": q_src["relative_path"],
             "answer_files": [s["relative_path"] for s in bucket["official_answer_sources"]],
             "corrected_answer_files": [s["relative_path"] for s in bucket["corrected_answer_sources"]],

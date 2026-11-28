@@ -63,6 +63,26 @@ def _check_matrix(matrix: Any, required: bool, errors: list[str]) -> None:
             errors.append(f"quick_matrix.rows[{idx}] must have {col_count} columns matching headers.")
 
 
+MULTI_CREDIT_RE = re.compile(r"^[A-D](?:\s*(?:或|、|及|,|/)\s*[A-D])+$")
+
+
+def evaluate_answer_match(predicted: str, official: str) -> bool:
+    """Compare predicted option against official/corrected MOEX answer (supports multi-credit & bonus)."""
+    pred = predicted.strip().upper()
+    off = official.strip().upper()
+    if not pred or not off:
+        return False
+    if pred == off:
+        return True
+    if off in ("一律給分", "#", "送分"):
+        return pred in {"A", "B", "C", "D", "一律給分", "#"}
+    if MULTI_CREDIT_RE.fullmatch(off):
+        allowed = set(re.findall(r"[A-D]", off))
+        pred_letters = set(re.findall(r"[A-D]", pred))
+        return bool(pred_letters) and pred_letters.issubset(allowed)
+    return False
+
+
 def _collect_pack_answers(pack: dict[str, Any]) -> dict[str, str]:
     answers: dict[str, str] = {}
     for bucket in ("validation_questions", "history_questions"):
@@ -202,10 +222,10 @@ def validate_card(
                         f"dry_run[{idx}] official_answer mismatch for '{qid}': card says '{official}', pack says '{pack_answers[qid]}'."
                     )
 
-            actual_passed = pred == official
+            actual_passed = evaluate_answer_match(pred, official)
             if not isinstance(claimed_passed, bool) or claimed_passed != actual_passed:
                 errors.append(
-                    f"dry_run[{idx}] passed flag ({claimed_passed}) does not match (predicted '{pred}' == official '{official}')."
+                    f"dry_run[{idx}] passed flag ({claimed_passed}) does not match answer evaluation (predicted '{pred}' vs official '{official}')."
                 )
             if actual_passed:
                 passed_count += 1

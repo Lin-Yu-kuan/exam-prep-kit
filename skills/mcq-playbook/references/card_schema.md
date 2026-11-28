@@ -85,8 +85,8 @@
 
 ### `validate` 自動檢核規則（Quality Gate）
 1. `question_id` 必須存在於對應的 `packs/<topic_id>.json` 中。
-2. `official_answer` 必須與 `pack` 內的官方正解 `answer` 完全相同（防止幻覺改寫正解）。
-3. `passed` 必須誠實等於 `(predicted_answer == official_answer)`。
+2. `official_answer` 必須與 `pack` 內的官方正解 `answer` 完全相同（防止幻覺改寫正解，更正答案題亦須如實保留 `"C或D"`、`"一律給分"` 等原文）。
+3. `passed` 必須誠實等於作答比對結果：除單選完全相同外，亦支援考選部更正答案格式——當 `official_answer` 為 `"一律給分"`／`"#"` 時任一 `A`～`D` 皆視為通過；當為 `"C或D"`／`"A、B"` 等複選給分時，只要 `predicted_answer` 落在合法給分選項集合內即為通過。
 4. `dry_run` 整體通過率（`passed_count / total_count`）必須 `>= min_accuracy`（預設 `0.85`），且題數不得少於 `min(min_dry_run, 非雜訊驗證題數)`（`--min-dry-run` 預設 `4`）。
 5. 若 `pack.active_signals` 非空，則 `card.signal_alerts` 不得為空。
 6. `trap_radar` 每筆陷阱必須提供至少 1 筆 `evidence_qids`，且皆須真實存在於 `pack` 中。

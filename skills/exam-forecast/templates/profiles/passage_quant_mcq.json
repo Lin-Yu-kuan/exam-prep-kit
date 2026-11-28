@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "archetype": "passage_quant_mcq",
+  "subject": "經濟學概要",
+  "target_exam": "普通考試",
+  "default_weights_template": "weights_theory.json",
+  "ingestion": {
+    "target_keywords": ["普通考試", "普考"],
+    "target_match_mode": "any",
+    "target_group_label": "普考",
+    "sub_target_overrides": [],
+    "spillover_groups": [
+      {"keywords": ["地方", "四等"], "match_mode": "all", "exam_group": "地特四等"},
+      {"keywords": ["高等考試三級", "高考三級", "高考"], "match_mode": "any", "exam_group": "高考三級"},
+      {"keywords": ["地方", "三等"], "match_mode": "all", "exam_group": "地特三等"},
+      {"keywords": ["身心障礙"], "match_mode": "any", "exam_group": "身障特考"},
+      {"keywords": ["原住民"], "match_mode": "any", "exam_group": "原民特考"},
+      {"keywords": ["初等"], "match_mode": "any", "exam_group": "初等考"}
+    ],
+    "exclude_keywords": []
+  },
+  "parsing": {
+    "expected_questions": "auto",
+    "mixed_paper_mode": "auto",
+    "enable_passage_inheritance": true,
+    "flag_visual_or_formula_gaps": true,
+    "extra_statute_names": []
+  },
+  "terminology": {
+    "subtitle": "整合歷屆目標考科、同年度跨考外溢考題、近期政策趨勢與時事訊號之視覺化複習指南",
+    "signal_label": "近期變動與時事趨勢",
+    "signal_desc": "融合最新公報準則、經濟數據政策動向與命題新題型，專防冷門突襲題。",
+    "signal_filter_btn": "只看有近期變動／時事訊號",
+    "tier_c_desc": "低頻但今年有強外溢/時事變動訊號",
+    "search_placeholder": "搜尋考點代碼、核心概念關鍵字或變動訊號...",
+    "signal_card_label": "C 型｜變動／時事紅燈卡",
+    "signal_card_short": "變動紅燈",
+    "signal_section_heading": "⚠️ 近期變動／時事紅燈區",
+    "old_rule_label": "舊觀念／舊制誤區",
+    "new_rule_label": "現行趨勢／最新結論"
+  }
+}

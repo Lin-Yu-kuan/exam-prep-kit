@@ -49,9 +49,10 @@
 ### 選擇題預測（`exam-forecast`）
 | CLI 命令 | 作用 |
 | :--- | :--- |
-| `ingest --raw-dir <路徑> --work-dir <目錄>` | 解壓 ZIP／盤點 PDF／文字擷取（自動偵測 `analyze-exam-subject` 或降級內建 `pypdf`） |
-| `parse-mcq --work-dir <目錄>` | 切分 50 題選擇題、配對標準與更正答案、抽取法條與憲判字／大法庭字號 |
-| `annotate --work-dir <目錄>` | 依細顆粒分類表標註考點並輸出 `low_conf_batch.json` 供 AI 覆核補齊 |
+| `init-subject --subject <科名> --target-exam <考試> --archetype <體質>` | 初始化跨科工作區（支援 `law_mcq`、`theory_mcq`、`mixed_mcq`、`passage_quant_mcq`） |
+| `ingest --raw-dir <路徑> --work-dir <目錄>` | 解壓 ZIP／盤點 PDF／文字擷取（依 `profile.json` 歸類目標卷與外溢池，支援混卷與降級內建 `pypdf`） |
+| `parse-mcq --work-dir <目錄>` | 切分選擇題（自動剝離甲部申論、動態偵測 25/40/50 題與題組繼承）、配對答案與動態法條抽取 |
+| `annotate --work-dir <目錄>` | 依細顆粒分類表（法條＋核心概念詞）標註考點並輸出 `low_conf_batch.json` 供 AI 覆核補齊 |
 | `backtest --work-dir <目錄> ...` | 指定 `--as-of` 截止日跑嚴格歷史盲測，對照純高頻 Baseline |
 | `forecast --work-dir <目錄> ...` | 產出 A／B／C 分級考點預測報告（`.md` 與互動式 `.html` 儀表板）與成本帳本 |
 | `render-html --work-dir <目錄> ...` | 依 `forecast_*.json` 與 `practice_quiz_*.json` 重新編譯互動式 HTML 儀表板 |

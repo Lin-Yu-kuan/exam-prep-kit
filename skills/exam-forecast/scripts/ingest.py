@@ -34,10 +34,20 @@ def discover_analyze_skill(explicit_path: Path | None = None) -> Path | None:
     return None
 
 
+def _matches_keywords(text: str, keywords: list[str], mode: str = "any") -> bool:
+    kws = [k for k in keywords if k]
+    if not kws:
+        return False
+    if mode == "all":
+        return all(k in text for k in kws)
+    return any(k in text for k in kws)
+
+
 def classify_pdf_metadata(
     path_str: str,
     target_keyword: str = "地方",
     exclude_keywords: tuple[str, ...] = ("書記官", "監所", "三等", "申論", "關務"),
+    ingestion_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Infer exam metadata (year, exam_group, role, is_target) from filename/relative_path."""
     norm = path_str.replace("\\", "/")
@@ -61,30 +71,58 @@ def classify_pdf_metadata(
 
     exam_group = "其他"
     is_target = False
-    if target_keyword and target_keyword in norm:
-        if "離島" in norm and target_keyword == "地方":
-            exam_group = "離島四等"
-        else:
-            exam_group = "地特四等" if target_keyword == "地方" else target_keyword
-            is_target = True
-    elif "普通考試" in norm or "普考" in norm:
-        exam_group = "普考"
-    elif "司法" in norm:
-        exam_group = "司特四等"
-    elif "原住民" in norm or "原民" in norm:
-        exam_group = "原民四等"
-    elif "身心障礙" in norm or "身障" in norm:
-        exam_group = "身障四等"
-    elif "關務" in norm:
-        exam_group = "關務四等"
-    elif "初等" in norm:
-        exam_group = "初等考"
-
     excluded_reason: str | None = None
-    for kw in exclude_keywords:
-        if kw and kw in norm:
-            excluded_reason = f"排除關鍵字命中（{kw}，非全選擇題目標卷）"
-            break
+
+    if ingestion_cfg is not None:
+        sub_overrides = ingestion_cfg.get("sub_target_overrides") or []
+        matched_override = False
+        for ov in sub_overrides:
+            if _matches_keywords(norm, ov.get("keywords", []), ov.get("match_mode", "any")):
+                exam_group = str(ov.get("exam_group", "其他"))
+                is_target = bool(ov.get("is_target", False))
+                matched_override = True
+                break
+
+        if not matched_override:
+            t_kws = ingestion_cfg.get("target_keywords") or ([target_keyword] if target_keyword else [])
+            t_mode = ingestion_cfg.get("target_match_mode", "any")
+            if _matches_keywords(norm, t_kws, t_mode):
+                is_target = True
+                exam_group = str(ingestion_cfg.get("target_group_label") or target_keyword or "目標考試")
+            else:
+                for grp in ingestion_cfg.get("spillover_groups") or []:
+                    if _matches_keywords(norm, grp.get("keywords", []), grp.get("match_mode", "any")):
+                        exam_group = str(grp.get("exam_group", "其他"))
+                        break
+
+        for kw in ingestion_cfg.get("exclude_keywords") or []:
+            if kw and kw in norm:
+                excluded_reason = f"排除關鍵字命中（{kw}）"
+                break
+    else:
+        if target_keyword and target_keyword in norm:
+            if "離島" in norm and target_keyword == "地方":
+                exam_group = "離島四等"
+            else:
+                exam_group = "地特四等" if target_keyword == "地方" else target_keyword
+                is_target = True
+        elif "普通考試" in norm or "普考" in norm:
+            exam_group = "普考"
+        elif "司法" in norm:
+            exam_group = "司特四等"
+        elif "原住民" in norm or "原民" in norm:
+            exam_group = "原民四等"
+        elif "身心障礙" in norm or "身障" in norm:
+            exam_group = "身障四等"
+        elif "關務" in norm:
+            exam_group = "關務四等"
+        elif "初等" in norm:
+            exam_group = "初等考"
+
+        for kw in exclude_keywords:
+            if kw and kw in norm:
+                excluded_reason = f"排除關鍵字命中（{kw}，非全選擇題目標卷）"
+                break
 
     return {
         "year": year,
@@ -213,6 +251,7 @@ def run_inventory_and_extract(
     target_keyword: str = "地方",
     analyze_skill_path: Path | None = None,
     force_builtin: bool = False,
+    profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run inventory + extract via analyze-exam-subject if available, else built-in pypdf fallback."""
     upstream_out_dir.mkdir(parents=True, exist_ok=True)
@@ -241,12 +280,17 @@ def run_inventory_and_extract(
     selected_sources: list[dict[str, Any]] = []
     seen_hashes: set[str] = set()
     excluded_files: list[dict[str, Any]] = []
+    ingestion_cfg = profile.get("ingestion") if profile else None
 
     for f in inv_data.get("files", []):
         if f.get("status") not in ("ok", "inventoried"):
             excluded_files.append({"relative_path": f.get("relative_path"), "reason": f.get("error", f.get("status"))})
             continue
-        meta = classify_pdf_metadata(f["relative_path"], target_keyword=target_keyword)
+        meta = classify_pdf_metadata(
+            f["relative_path"],
+            target_keyword=target_keyword,
+            ingestion_cfg=ingestion_cfg,
+        )
         if meta["excluded_reason"]:
             excluded_files.append({"relative_path": f["relative_path"], "reason": meta["excluded_reason"]})
             continue
@@ -263,17 +307,20 @@ def run_inventory_and_extract(
             "year": meta["year"],
             "exam_name": meta["exam_group"],
             "category": meta["exam_group"],
+            "is_target": meta["is_target"],
             "metadata_evidence": "filename",
         })
 
-    selection_payload = {
+    selection_payload: dict[str, Any] = {
         "schema_version": 1,
         "study_subject": subject,
         "target_exam": target_exam,
         "target_keyword": target_keyword,
-        "classification_version": "1",
+        "classification_version": "2",
         "selected_sources": selected_sources,
     }
+    if profile is not None:
+        selection_payload["profile"] = profile
     sel_path.write_text(json.dumps(selection_payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     if skill_script is not None:

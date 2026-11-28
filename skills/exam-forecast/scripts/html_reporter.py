@@ -79,6 +79,16 @@ def _normalize_quiz_questions(quiz_questions: list[dict[str, Any]] | None) -> li
     return out
 
 
+DEFAULT_HTML_TERMINOLOGY: dict[str, str] = {
+    "subtitle": "整合歷屆目標考科、同年度跨考外溢考題、最新修法與實務裁定之視覺化複習指南",
+    "signal_label": "最新修法與判決",
+    "signal_desc": "融合最新修法、憲法法庭判決與最高法院大法庭裁定，專防冷門突襲題。",
+    "signal_filter_btn": "只看有新修法／判決訊號",
+    "tier_c_desc": "低頻但今年有強修法/裁定訊號",
+    "search_placeholder": "搜尋考點代碼、法條關鍵字或變動訊號...",
+}
+
+
 def render_forecast_html(
     forecast: dict[str, Any],
     target_year: int,
@@ -87,8 +97,14 @@ def render_forecast_html(
     target_exam: str = "地方特考四等",
     quiz_questions: list[dict[str, Any]] | None = None,
     cost_ledger: dict[str, Any] | None = None,
+    terminology: dict[str, Any] | None = None,
 ) -> Path:
     """Compile a modern blue-slate interactive forecast dashboard HTML from forecast JSON."""
+    term = dict(DEFAULT_HTML_TERMINOLOGY)
+    if terminology:
+        for k, v in terminology.items():
+            if v:
+                term[k] = str(v)
     rankings = forecast.get("rankings") or []
     topics = _build_topics_payload(rankings)
     tier_a_cnt = sum(1 for t in topics if t["tier"] == "A")
@@ -768,7 +784,7 @@ def render_forecast_html(
             {target_year} 年考試預測與實戰複習儀表板
           </div>
           <h1>{target_year} 年{html.escape(target_exam)}《{html.escape(subject)}》</h1>
-          <p class="subtitle">整合歷屆目標考科、同年度跨考外溢考題、最新修法與實務裁定之視覺化複習指南</p>
+          <p class="subtitle">{html.escape(term["subtitle"])}</p>
         </div>
         <div class="header-actions">
           <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="切換深色或淺色模式">
@@ -838,7 +854,7 @@ def render_forecast_html(
           </div>
           <div class="alloc-item tier-c" data-jump-tab="C" role="button" tabindex="0">
             <div class="alloc-item-head"><span>C 級：黑馬防突襲</span><span class="mono">10%</span></div>
-            <div class="alloc-item-desc">{tier_c_cnt} 項低頻但今年有強修法/裁定訊號</div>
+            <div class="alloc-item-desc">{tier_c_cnt} 項{html.escape(term["tier_c_desc"])}</div>
           </div>
         </div>
       </div>
@@ -902,10 +918,10 @@ def render_forecast_html(
     <div class="filter-bar hidden" id="filterBar">
       <div class="search-box">
         <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input type="search" id="searchInput" class="search-input" placeholder="搜尋考點代碼、法條關鍵字或變動訊號..." aria-label="搜尋考點" />
+        <input type="search" id="searchInput" class="search-input" placeholder="{html.escape(term["search_placeholder"])}" aria-label="搜尋考點" />
       </div>
       <div class="filter-toggles">
-        <button type="button" class="chip-toggle" id="filterSignalBtn">只看有新修法／判決訊號</button>
+        <button type="button" class="chip-toggle" id="filterSignalBtn">{html.escape(term["signal_filter_btn"])}</button>
         <button type="button" class="chip-toggle" id="filterUndoneBtn">只看尚未複習</button>
       </div>
     </div>
@@ -922,6 +938,7 @@ def render_forecast_html(
         "chg_pct": round(float(weights.get("change", 0)) * 100),
         "cycle_pct": round(float(weights.get("cycle", 0) or 0) * 100),
     })};
+    const TERM = {_safe_json_for_html(term)};
     const LEDGER_CARDS_HTML = {_safe_json_for_html(ledger_cards_html)};
 
     const STORAGE_KEY = {json.dumps(storage_key)};
@@ -1066,13 +1083,19 @@ def render_forecast_html(
                 <div class="weight-pct">${{META_WEIGHTS.freq_pct}}% 歷年穩定度 (freq)</div>
                 <p style="margin:6px 0 0;font-size:0.875rem;color:var(--text-secondary);">目標考試歷年高頻核心題型。分數越高代表「年年穩定必考」，是必須拿穩的基本盤。</p>
               </div>
+              ${{META_WEIGHTS.cycle_pct > 0 ? `
+              <div class="weight-card">
+                <div class="weight-pct" style="color:var(--color-primary);">${{META_WEIGHTS.cycle_pct}}% 隔年輪考週期 (cycle)</div>
+                <p style="margin:6px 0 0;font-size:0.875rem;color:var(--text-secondary);">曾多次命題但近 1～3 年暫未出現之考點，捕捉命題委員隔年輪動出題節奏。</p>
+              </div>
+              ` : ""}}
               <div class="weight-card">
                 <div class="weight-pct" style="color:var(--color-accent);">${{META_WEIGHTS.spill_pct}}% 同年外溢效應 (spillover)</div>
                 <p style="margin:6px 0 0;font-size:0.875rem;color:var(--text-secondary);">同年其他同級國考剛考出的熱門題，常在同一考季內「外溢」重現。</p>
               </div>
               <div class="weight-card">
-                <div class="weight-pct" style="color:var(--color-danger);">${{META_WEIGHTS.chg_pct}}% 最新修法與判決 (change)</div>
-                <p style="margin:6px 0 0;font-size:0.875rem;color:var(--text-secondary);">融合最新修法、憲法法庭判決與最高法院大法庭裁定，專防冷門突襲題。</p>
+                <div class="weight-pct" style="color:var(--color-danger);">${{META_WEIGHTS.chg_pct}}% ${{escapeHtml(TERM.signal_label)}} (change)</div>
+                <p style="margin:6px 0 0;font-size:0.875rem;color:var(--text-secondary);">${{escapeHtml(TERM.signal_desc)}}</p>
               </div>
             </div>
           </section>
@@ -1155,7 +1178,7 @@ def render_forecast_html(
 
         const changesHtml = t.changes && t.changes.length ? `
           <div class="evidence-row">
-            <span class="ev-label ev-chg">最新修法／判決</span>
+            <span class="ev-label ev-chg">${{escapeHtml(TERM.signal_label)}}</span>
             <span class="ev-text-alert">${{t.changes.map(escapeHtml).join("；")}}</span>
           </div>
         ` : "";
@@ -1210,7 +1233,7 @@ def render_forecast_html(
         <div class="quiz-summary-bar">
           <div>
             <strong>B／C 級強訊號實戰演練（共 ${{totalQ}} 題）</strong>
-            <div style="font-size:0.875rem;color:var(--text-secondary);">針對最新修法、實務裁定與熱點考題設計，點選選項立即對答案與看解析。</div>
+            <div style="font-size:0.875rem;color:var(--text-secondary);">針對高潛力熱點與近期變動訊號設計，點選選項立即對答案與看解析。</div>
           </div>
           <div style="display:flex;align-items:center;gap:12px;">
             <span class="mono" style="font-weight:700;font-size:1rem;">作答進度 ${{answeredCount}}/${{totalQ}} · 答對 ${{correctCount}} 題</span>

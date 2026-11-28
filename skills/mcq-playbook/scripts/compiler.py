@@ -9,17 +9,37 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-CARD_TYPE_LABELS = {
-    "decision_tree": "A 型｜決策樹卡",
-    "matrix_card": "B 型｜對照矩陣卡",
-    "signal_alert": "C 型｜新法紅燈卡",
+DEFAULT_PLAYBOOK_TERMINOLOGY: dict[str, str] = {
+    "signal_card_label": "C 型｜新法紅燈卡",
+    "signal_card_short": "新法紅燈",
+    "signal_section_heading": "⚠️ 新法／實務紅燈區",
+    "old_rule_label": "舊題失效警示",
+    "new_rule_label": "現行新制結論",
 }
 
-CARD_TYPE_SHORT = {
-    "decision_tree": "決策樹",
-    "matrix_card": "對照矩陣",
-    "signal_alert": "新法紅燈",
-}
+
+def _resolve_terminology(manifest: dict[str, Any]) -> dict[str, str]:
+    term = dict(DEFAULT_PLAYBOOK_TERMINOLOGY)
+    raw = manifest.get("terminology")
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            if v:
+                term[k] = str(v)
+    return term
+
+
+def _card_type_labels(term: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    labels = {
+        "decision_tree": "A 型｜決策樹卡",
+        "matrix_card": "B 型｜對照矩陣卡",
+        "signal_alert": term["signal_card_label"],
+    }
+    short = {
+        "decision_tree": "決策樹",
+        "matrix_card": "對照矩陣",
+        "signal_alert": term["signal_card_short"],
+    }
+    return labels, short
 
 
 def _md_escape(text: Any) -> str:
@@ -36,6 +56,8 @@ def _dry_run_stats(card: dict[str, Any]) -> tuple[int, int, float]:
 
 def compile_markdown(manifest: dict[str, Any], cards: list[dict[str, Any]], title: str) -> str:
     """Render all validated playbook cards into a structured Markdown handbook."""
+    term = _resolve_terminology(manifest)
+    type_labels, _ = _card_type_labels(term)
     lines: list[str] = [
         f"# {title}",
         "",
@@ -53,7 +75,7 @@ def compile_markdown(manifest: dict[str, Any], cards: list[dict[str, Any]], titl
         passed, total, acc = _dry_run_stats(card)
         sig_count = len(card.get("signal_alerts") or [])
         sig_text = f"⚠️ {sig_count} 筆" if sig_count else "—"
-        ctype = CARD_TYPE_LABELS.get(card.get("card_type", ""), card.get("card_type", ""))
+        ctype = type_labels.get(card.get("card_type", ""), card.get("card_type", ""))
         lines.append(
             f"| {card.get('rank', '-')} | `{card.get('topic_id')}` | {_md_escape(card.get('topic_label'))} "
             f"| {card.get('tier')} | {ctype} | {sig_text} | {passed}/{total} ({acc:.0%}) |"
@@ -64,7 +86,7 @@ def compile_markdown(manifest: dict[str, Any], cards: list[dict[str, Any]], titl
     for card in cards:
         tid = card.get("topic_id", "")
         label = card.get("topic_label", "")
-        ctype = CARD_TYPE_LABELS.get(card.get("card_type", ""), card.get("card_type", ""))
+        ctype = type_labels.get(card.get("card_type", ""), card.get("card_type", ""))
         passed, total, acc = _dry_run_stats(card)
 
         lines.extend(
@@ -86,11 +108,11 @@ def compile_markdown(manifest: dict[str, Any], cards: list[dict[str, Any]], titl
 
         alerts = card.get("signal_alerts") or []
         if alerts:
-            lines.extend(["### ⚠️ 新法／實務紅燈區", ""])
+            lines.extend([f"### {term['signal_section_heading']}", ""])
             for al in alerts:
                 lines.append(f"> **{al.get('signal_id', '')}｜{al.get('title', '')}**")
-                lines.append(f"> - **舊題失效警示**：{al.get('old_rule_warning', '')}")
-                lines.append(f"> - **現行新制結論**：{al.get('new_rule_conclusion', '')}")
+                lines.append(f"> - **{term['old_rule_label']}**：{al.get('old_rule_warning', '')}")
+                lines.append(f"> - **{term['new_rule_label']}**：{al.get('new_rule_conclusion', '')}")
                 lines.append("")
 
         if card.get("mermaid_tree"):
@@ -165,14 +187,16 @@ def compile_markdown(manifest: dict[str, Any], cards: list[dict[str, Any]], titl
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _render_card_html(card: dict[str, Any]) -> str:
+def _render_card_html(card: dict[str, Any], term: dict[str, str] | None = None) -> str:
+    active_term = term or DEFAULT_PLAYBOOK_TERMINOLOGY
+    type_labels, _ = _card_type_labels(active_term)
     tid = html.escape(str(card.get("topic_id", "")))
     label = html.escape(str(card.get("topic_label", "")))
     domain = html.escape(str(card.get("domain", "")))
     tier = html.escape(str(card.get("tier", "A")))
     rank = html.escape(str(card.get("rank", "")))
     ctype = str(card.get("card_type", ""))
-    ctype_label = html.escape(CARD_TYPE_LABELS.get(ctype, ctype))
+    ctype_label = html.escape(type_labels.get(ctype, ctype))
     triage = html.escape(str(card.get("triage_reason", "")))
     passed, total, acc = _dry_run_stats(card)
 
@@ -187,8 +211,8 @@ def _render_card_html(card: dict[str, Any]) -> str:
             items.append(
                 f"""<div class="alert-box">
   <div class="alert-title">⚠️ {html.escape(str(al.get('signal_id', '')))}｜{html.escape(str(al.get('title', '')))}</div>
-  <p><strong>舊題失效警示：</strong>{html.escape(str(al.get('old_rule_warning', '')))}</p>
-  <p><strong>現行新制結論：</strong>{html.escape(str(al.get('new_rule_conclusion', '')))}</p>
+  <p><strong>{html.escape(active_term['old_rule_label'])}：</strong>{html.escape(str(al.get('old_rule_warning', '')))}</p>
+  <p><strong>{html.escape(active_term['new_rule_label'])}：</strong>{html.escape(str(al.get('new_rule_conclusion', '')))}</p>
 </div>"""
             )
         alerts_html = "".join(items)
@@ -309,20 +333,22 @@ def _render_card_html(card: dict[str, Any]) -> str:
 
 def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: str) -> str:
     """Compile validated playbook cards into an offline-friendly interactive single-page HTML handbook."""
+    term = _resolve_terminology(manifest)
+    _, type_short = _card_type_labels(term)
     toc_items = []
     card_sections = []
     for card in cards:
         tid = html.escape(str(card.get("topic_id", "")))
         label = html.escape(str(card.get("topic_label", "")))
         tier = html.escape(str(card.get("tier", "A")))
-        ctype_short = html.escape(CARD_TYPE_SHORT.get(str(card.get("card_type", "")), ""))
+        ctype_short = html.escape(type_short.get(str(card.get("card_type", "")), ""))
         toc_items.append(
             f'<a class="toc-item" href="#card-{tid}" data-tier="{tier}" data-type="{html.escape(str(card.get("card_type", "")))}">'
             f'<span class="toc-tier tier-{tier}">{tier}</span>'
             f'<span class="toc-text"><code>{tid}</code> {label}</span>'
             f'<span class="toc-type">{ctype_short}</span></a>'
         )
-        card_sections.append(_render_card_html(card))
+        card_sections.append(_render_card_html(card, term=term))
 
     total_dr_passed = sum(sum(1 for x in (c.get("dry_run") or []) if x.get("passed")) for c in cards)
     total_dr_count = sum(len(c.get("dry_run") or []) for c in cards)
@@ -701,7 +727,7 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
       <button class="btn active" data-type="ALL">全部卡型</button>
       <button class="btn" data-type="decision_tree">決策樹</button>
       <button class="btn" data-type="matrix_card">對照矩陣</button>
-      <button class="btn" data-type="signal_alert">新法紅燈</button>
+      <button class="btn" data-type="signal_alert">{html.escape(term['signal_card_short'])}</button>
     </div>
     <button id="undoneFilterBtn" class="btn-ghost" type="button">只看未複習</button>
     <button id="quizToggle" class="btn-quiz" type="button">自測模式：關閉</button>

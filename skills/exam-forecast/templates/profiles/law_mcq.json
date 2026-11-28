@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "archetype": "law_mcq",
+  "subject": "行政法概要",
+  "target_exam": "地方特考四等",
+  "default_weights_template": "weights_default.json",
+  "ingestion": {
+    "target_keywords": ["地方"],
+    "target_match_mode": "any",
+    "target_group_label": "地特四等",
+    "sub_target_overrides": [
+      {
+        "keywords": ["離島"],
+        "match_mode": "any",
+        "exam_group": "離島四等",
+        "is_target": false
+      }
+    ],
+    "spillover_groups": [
+      {"keywords": ["普通考試", "普考"], "match_mode": "any", "exam_group": "普考"},
+      {"keywords": ["司法"], "match_mode": "any", "exam_group": "司特四等"},
+      {"keywords": ["原住民", "原民"], "match_mode": "any", "exam_group": "原民四等"},
+      {"keywords": ["身心障礙", "身障"], "match_mode": "any", "exam_group": "身障四等"},
+      {"keywords": ["關務"], "match_mode": "any", "exam_group": "關務四等"},
+      {"keywords": ["初等"], "match_mode": "any", "exam_group": "初等考"}
+    ],
+    "exclude_keywords": ["書記官", "監所", "三等", "申論"]
+  },
+  "parsing": {
+    "expected_questions": "auto",
+    "mixed_paper_mode": "auto",
+    "enable_passage_inheritance": true,
+    "flag_visual_or_formula_gaps": true,
+    "extra_statute_names": []
+  },
+  "terminology": {
+    "subtitle": "整合歷屆目標考科、同年度跨考外溢考題、最新修法與實務裁定之視覺化複習指南",
+    "signal_label": "最新修法與判決",
+    "signal_desc": "融合最新修法、憲法法庭判決與最高法院大法庭裁定，專防冷門突襲題。",
+    "signal_filter_btn": "只看有新修法／判決訊號",
+    "tier_c_desc": "低頻但今年有強修法/裁定訊號",
+    "search_placeholder": "搜尋考點代碼、法條關鍵字或變動訊號...",
+    "signal_card_label": "C 型｜新法紅燈卡",
+    "signal_card_short": "新法紅燈",
+    "signal_section_heading": "⚠️ 新法／實務紅燈區",
+    "old_rule_label": "舊題失效警示",
+    "new_rule_label": "現行新制結論"
+  }
+}

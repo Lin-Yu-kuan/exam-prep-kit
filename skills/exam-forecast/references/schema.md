@@ -2,7 +2,46 @@
 
 所有檔案使用 UTF-8 編碼的 JSON。
 
-## 1. 細顆粒考點分類表（`taxonomy.json`）
+## 0. 考科體質設定檔（`config/profile.json`）
+
+透過 `cli.py init-subject` 自動生成，或手動建立於 `<工作目錄>/config/profile.json`（未填欄位自動繼承對應 `archetype` 範本）：
+
+```json
+{
+  "schema_version": 1,
+  "archetype": "mixed_mcq",
+  "subject": "行政學",
+  "target_exam": "高考三級",
+  "ingestion": {
+    "target_keywords": ["高等考試三級", "高考三級", "高考"],
+    "target_match_mode": "any",
+    "target_group_label": "高考三級",
+    "sub_target_overrides": [],
+    "spillover_groups": [
+      {"keywords": ["地方", "三等"], "match_mode": "all", "exam_group": "地特三等"},
+      {"keywords": ["普通考試", "普考"], "match_mode": "any", "exam_group": "普考"}
+    ],
+    "exclude_keywords": []
+  },
+  "parsing": {
+    "expected_questions": "auto",
+    "mixed_paper_mode": "auto",
+    "enable_passage_inheritance": true,
+    "flag_visual_or_formula_gaps": true,
+    "extra_statute_names": []
+  },
+  "terminology": {
+    "signal_label": "近期變動與時事趨勢",
+    "signal_card_label": "C 型｜變動／時事紅燈卡",
+    "signal_card_short": "變動紅燈"
+  }
+}
+```
+
+- `archetype` 支援：`law_mcq`（全選擇法科）、`theory_mcq`（學理文科）、`mixed_mcq`（申論＋測驗混合卷）、`passage_quant_mcq`（題組／計算科）。
+- `expected_questions: "auto"` 會依各試卷官方答案表最大題號獨立判斷（支援 25 / 40 / 50 / 80 題混合並存）。
+
+## 1. 細顆粒考點分類表（`config/taxonomy.json`）
 
 ```json
 {
@@ -15,14 +54,20 @@
       "domain": "行政程序與行為",
       "label": "行政處分之要件與類型",
       "statutes": ["行政程序法第92條", "行政程序法第96條"],
-      "keywords": ["行政處分", "一般處分", "多階段行政處分", "觀念通知"]
+      "core_keywords": ["多階段行政處分", "對物一般處分"],
+      "keywords": ["行政處分", "一般處分", "觀念通知"],
+      "negative_keywords": ["私經濟行政"],
+      "preferred_card_type": "decision_tree"
     }
   ]
 }
 ```
 
 - 建議顆粒度控制在 **35～60 個細顆粒考點**（法條群／核心理論級別）；太粗（例如「行政處分」）會年年命中失去區辨力，太細（每條法條獨立成類）會導致樣本過稀。
-- `statutes` 支援帶條號精確比對（如 `行政程序法第92條`，高權重）或純法規名稱比對（如 `公務員懲戒法`）。
+- `statutes` 支援帶條號精確比對（如 `行政程序法第92條`，`+4.0`）或純法規名稱比對（如 `公務員懲戒法`，`+2.5`），且 `parse-mcq` 會自動把此欄位內的所有法規名稱動態注入擷取正規表達式。
+- `core_keywords`（選填，推薦用於無條文之學理／商管考科）：命中題幹或題組文得 `+3.5`（直接達 `high` 信心門檻），命中選項得 `+2.0`。
+- `negative_keywords`（選填）：命中扣 `-2.0` 分，避免近似概念誤歸類。
+- `preferred_card_type`（選填）：`decision_tree`、`matrix_card` 或 `signal_alert`，供下游 `mcq-playbook` 優先採用。
 
 ## 2. 外部變動訊號庫（`change_signals.json`）
 

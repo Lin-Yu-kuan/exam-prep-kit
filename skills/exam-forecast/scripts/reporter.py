@@ -11,11 +11,13 @@ def render_backtest_report(
     out_md: Path,
     subject: str = "行政法概要",
     target_exam: str = "地方特考四等",
+    terminology: dict[str, Any] | None = None,
 ) -> Path:
     """Write human-readable blind backtest evaluation report."""
     m = bt["multi_factor_eval"]
     b = bt["baseline_freq_eval"]
     lift = bt["lift"]
+    sig_label = (terminology or {}).get("signal_label", "外部變動訊號")
 
     lines = [
         f"# {bt['test_year']} 年 {target_exam}《{subject}》— 歷史盲測回測報告",
@@ -23,8 +25,8 @@ def render_backtest_report(
         "## 1. 盲測實驗設計（防未來資料洩漏）",
         f"- **嚴格遮蔽驗證集**：`{bt['test_year']} 年 {target_exam}・{subject}`（共 {bt['held_out_count']} 題）",
         f"- **目標歷史訓練集**：`{bt['train_years']}` 年 {target_exam}",
-        f"- **同年度外溢池**：`{bt['spillover_years']}` 年同級全選擇題外溢考試",
-        f"- **外部變動訊號截止日**：`{bt['as_of']}`（僅載入考前已公布修法與判決）",
+        f"- **同年度外溢池**：`{bt['spillover_years']}` 年同級相關考試",
+        f"- **{sig_label}截止日**：`{bt['as_of']}`（僅載入考前已公布變動與公開訊號）",
         "",
         "## 2. 多因子模型 vs. 純歷年高頻基準（Baseline）",
         "",
@@ -94,23 +96,25 @@ def render_forecast_report(
     subject: str = "行政法概要",
     target_exam: str = "地方特考四等",
     cost_ledger: dict[str, Any] | None = None,
+    terminology: dict[str, Any] | None = None,
 ) -> Path:
     """Write actionable forecast report for target exam year with evidence chains & cost ledger."""
     rankings = forecast["rankings"]
     tier_a = [r for r in rankings if r["tier"] == "A"]
     tier_b = [r for r in rankings if r["tier"] == "B"]
     tier_c = [r for r in rankings if r["tier"] == "C"]
+    sig_label = (terminology or {}).get("signal_label", "新修法與最新實務見解")
 
     lines = [
         f"# {target_year} 年 {target_exam}《{subject}》— 猜題預測與實戰複習報告",
         "",
         "## 1. 預測基準與訊號口徑",
         f"- **目標歷史盤**：`{forecast['train_years']}` 年 {target_exam}・{subject}",
-        f"- **最新外溢題庫**：`{forecast['spillover_years']}` 年同級全選擇題外溢考試",
+        f"- **最新外溢題庫**：`{forecast['spillover_years']}` 年同級相關外溢考試",
         f"- **外部變動訊號截止日**：`{forecast['as_of']}`（有效訊號 {forecast['signal_summary']['active_count']} 筆）",
         f"- **模型權重**：`freq={forecast['weights']['freq']}`, `cycle={forecast['weights']['cycle']}`, `spillover={forecast['weights']['spillover']}`, `change={forecast['weights']['change']}`",
         "",
-        "> **備考時間分配建議**：70% 時間守住 A 級必考基本盤 ＋ 20% 精讀 B 級年度熱點外溢題 ＋ 10% 掃描 C 級新修法與最新實務見解防突襲。",
+        f"> **備考時間分配建議**：70% 時間守住 A 級必考基本盤 ＋ 20% 精讀 B 級年度熱點外溢題 ＋ 10% 掃描 C 級{sig_label}防突襲。",
         "",
         f"## 2. A 級：必守核心盤（Top {len(tier_a)}，高頻穩定）",
         "",
