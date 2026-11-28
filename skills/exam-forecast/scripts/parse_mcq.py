@@ -478,13 +478,22 @@ def build_mcq_dataset(
         def _src_pages(src_item: dict[str, Any]) -> list[str]:
             return [p.get("text", "") for p in doc_by_sha.get(src_item["sha256"], {}).get("pages", [])]
 
+        def _src_stem_prefix(src_item: dict[str, Any]) -> str:
+            fname = Path(src_item["relative_path"]).name
+            return re.sub(r"(?:__m\d+|__s\d+)?_(?:試題|測驗答案|更正答案|答案|解答)\.pdf$", "", fname)
+
         q_codes: list[str] = []
         q_sigs: dict[str, str] = {}
+        q_prefixes: dict[str, str] = {}
+        q_grades: dict[str, str | None] = {}
         for idx, q_src in enumerate(bucket["question_sources"], start=1):
             q_pages = _src_pages(q_src)
             code = _extract_paper_code(q_pages) or f"p{idx}"
             q_codes.append(code)
             q_sigs[code] = _extract_subject_signature(q_pages)
+            q_prefixes[code] = _src_stem_prefix(q_src)
+            q_meta_txt = f"{q_src['relative_path']}\n{q_pages[0] if q_pages else ''}"
+            q_grades[code] = next((g for g in ("三等", "四等", "五等") if g in q_meta_txt), None)
             sub_group = f"{exam_group}_{code}"
             sub_b = expanded_buckets.setdefault(
                 (year, sub_group),
@@ -511,11 +520,25 @@ def build_mcq_dataset(
                         code = _extract_paper_code(layout_pages)
                 target_code = code if code in q_codes else None
                 if target_code is None:
+                    a_prefix = _src_stem_prefix(a_src)
+                    pref_hits = [c for c, p in q_prefixes.items() if p and a_prefix == p]
+                    if len(pref_hits) == 1:
+                        target_code = pref_hits[0]
+                if target_code is None:
                     a_sig = _extract_subject_signature(a_pages)
+                    cands = q_codes
                     if a_sig:
                         sig_hits = [c for c, s in q_sigs.items() if s and (a_sig == s or a_sig in s or s in a_sig)]
-                        if len(sig_hits) == 1:
-                            target_code = sig_hits[0]
+                        if sig_hits:
+                            cands = sig_hits
+                    a_meta_txt = f"{a_src['relative_path']}\n{a_pages[0] if a_pages else ''}"
+                    a_grade = next((g for g in ("三等", "四等", "五等") if g in a_meta_txt), None)
+                    if a_grade and len(cands) > 1:
+                        grade_hits = [c for c in cands if q_grades.get(c) == a_grade]
+                        if grade_hits:
+                            cands = grade_hits
+                    if len(cands) == 1:
+                        target_code = cands[0]
                 if target_code is None:
                     target_code = code or q_codes[0]
 
