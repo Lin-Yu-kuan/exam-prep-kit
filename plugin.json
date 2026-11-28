@@ -1,0 +1,21 @@
+{
+  "name": "exam-prep-kit",
+  "displayName": "國考備考實戰套件",
+  "version": "1.1.0",
+  "description": "專為 Antigravity 打造的國考備考實戰插件，整合「個人化備考設定」、「知識地圖主題學習法」與「申論題實戰解題」，涵蓋考科與權威來源前置規劃、由上而下系統化念書、逐回合筆記落盤、HTML 互動手冊匯出，以及考場標準申論擬答與常見失分提醒。",
+  "logo": "assets/logo.png",
+  "author": {
+    "name": "Lin-Yu-kuan",
+    "url": "https://github.com/Lin-Yu-kuan"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Lin-Yu-kuan/mySkill"
+  },
+  "homepage": "https://github.com/Lin-Yu-kuan/mySkill",
+  "suggestedPrompts": [
+    "幫我設定我的個人備考檔案，規劃考科方向與資料來源",
+    "請用知識地圖帶我系統化學習行政法中的行政處分概念",
+    "幫我寫這題國考申論題的考場擬答並分析常見失分點"
+  ]
+}
