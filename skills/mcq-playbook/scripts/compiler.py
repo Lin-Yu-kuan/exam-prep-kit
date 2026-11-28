@@ -225,16 +225,16 @@ def _render_card_html(card: dict[str, Any], term: dict[str, str] | None = None) 
   <h3>選答決策樹</h3>
   <div class="mermaid-wrap" data-diagram-title="{diagram_title}">
     <div class="mermaid-toolbar">
-      <span class="mermaid-hint">可捲動、縮放，或點擊圖表全螢幕檢視</span>
+      <span class="mermaid-hint">預設為卡片預覽尺寸；點擊圖表或右側按鈕可放大檢視</span>
       <div class="mermaid-actions">
         <button type="button" class="m-btn" title="縮小" onclick="zoomInlineMermaid(this, -0.2)">－</button>
         <span class="m-zoom-label">100%</span>
         <button type="button" class="m-btn" title="放大" onclick="zoomInlineMermaid(this, 0.2)">＋</button>
-        <button type="button" class="m-btn" title="適應卡片寬度／原寸切換" onclick="fitInlineMermaid(this)">適應寬度</button>
-        <button type="button" class="m-btn m-btn-primary" title="全螢幕放大檢視" onclick="openMermaidModal(this)">⛶ 全螢幕放大</button>
+        <button type="button" class="m-btn" title="適應卡片／原寸切換" onclick="fitInlineMermaid(this)">適應卡片</button>
+        <button type="button" class="m-btn m-btn-primary" title="放大檢視決策樹" onclick="openMermaidModal(this)">⛶ 放大檢視</button>
       </div>
     </div>
-    <div class="mermaid-viewport" title="點擊可全螢幕放大檢視">
+    <div class="mermaid-viewport" tabindex="0" role="button" aria-label="點擊放大檢視選答決策樹" title="點擊可放大檢視">
       <div class="mermaid-stage"><pre class="mermaid">{mermaid_code}</pre></div>
     </div>
   </div>
@@ -714,6 +714,11 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     line-height: 1.3;
   }}
   .m-btn:hover {{ background: #f8fafc; border-color: #94a3b8; }}
+  .m-btn:focus-visible,
+  .mermaid-viewport:focus-visible {{
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }}
   .m-btn-primary {{
     background: #0f766e;
     border-color: #0f766e;
@@ -728,14 +733,20 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     font-variant-numeric: tabular-nums;
   }}
   .mermaid-viewport {{
-    padding: 0.9rem;
+    padding: 0.85rem;
     overflow: auto;
-    max-height: 540px;
+    max-height: 400px;
     cursor: zoom-in;
+    display: flex;
+    align-items: flex-start;
+    transition: background-color 0.15s ease;
+  }}
+  .mermaid-viewport:hover {{
+    background: #f5f3ed;
   }}
   .mermaid-stage {{
-    display: inline-block;
-    min-width: 100%;
+    margin: 0 auto;
+    flex: 0 0 auto;
   }}
   .mermaid-stage svg {{
     display: block;
@@ -747,11 +758,12 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     position: fixed;
     inset: 0;
     z-index: 1000;
-    background: rgba(15, 23, 42, 0.82);
+    background: rgba(15, 23, 42, 0.78);
     backdrop-filter: blur(4px);
     display: none;
-    flex-direction: column;
-    padding: 1rem;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
   }}
   .mermaid-modal.open {{ display: flex; }}
   .mermaid-modal-dialog {{
@@ -759,8 +771,10 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     color: #1e293b;
     border: 1px solid #cbd5e1;
     border-radius: 14px;
-    width: 100%;
-    height: 100%;
+    width: min(92vw, 1280px);
+    height: min(84vh, 780px);
+    max-width: 100%;
+    max-height: 100%;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -784,12 +798,15 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
   .mermaid-modal-canvas {{
     flex: 1;
     overflow: auto;
-    padding: 1.5rem;
-    cursor: grab;
+    padding: 1.25rem;
+    cursor: default;
     background: #faf9f6;
     display: flex;
     align-items: flex-start;
     justify-content: flex-start;
+  }}
+  .mermaid-modal-canvas.pannable {{
+    cursor: grab;
   }}
   .mermaid-modal-canvas.dragging {{
     cursor: grabbing;
@@ -797,6 +814,7 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
   }}
   .mermaid-modal-stage {{
     margin: auto;
+    flex: 0 0 auto;
   }}
   .mermaid-modal-stage svg {{
     display: block;
@@ -829,6 +847,10 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
   @media (max-width: 960px) {{
     .layout {{ grid-template-columns: 1fr; }}
     .sidebar {{ position: static; max-height: none; }}
+  }}
+  @media (max-width: 768px) {{
+    .mermaid-modal {{ padding: 0.5rem; }}
+    .mermaid-modal-dialog {{ width: 100%; height: 90vh; }}
   }}
   @media print {{
     .topbar, .sidebar, .reveal-btn, .done-toggle, .mermaid-toolbar, .mermaid-modal {{ display: none !important; }}
@@ -886,10 +908,10 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
         <button type="button" class="m-btn" title="放大 (+)" onclick="zoomModalMermaid(0.2)">＋</button>
         <button type="button" class="m-btn" title="適應視窗" onclick="fitModalMermaid()">適應視窗</button>
         <button type="button" class="m-btn" title="重設 100% (0)" onclick="resetModalMermaid()">100%</button>
-        <button type="button" class="m-btn m-btn-primary" title="關閉 (Esc)" onclick="closeMermaidModal()">✕ 關閉 (Esc)</button>
+        <button id="mermaidModalCloseBtn" type="button" class="m-btn m-btn-primary" title="關閉 (Esc)" onclick="closeMermaidModal()">✕ 關閉 (Esc)</button>
       </div>
     </div>
-    <div id="mermaidModalCanvas" class="mermaid-modal-canvas" title="按住左鍵可拖曳平移，滾輪可縮放">
+    <div id="mermaidModalCanvas" class="mermaid-modal-canvas" title="滾輪可縮放，放大超出畫布時按住左鍵可拖曳平移">
       <div id="mermaidModalStage" class="mermaid-modal-stage"></div>
     </div>
   </div>
@@ -917,6 +939,63 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     svg.dataset.scale = String(scale);
   }}
 
+  function _computeFitScale(baseW, baseH, availW, availH, maxScale, minScale) {{
+    const raw = Math.min(availW / Math.max(1, baseW), availH / Math.max(1, baseH), maxScale);
+    return Math.max(minScale, Math.round(raw * 100) / 100);
+  }}
+
+  function _cloneMermaidSvgForModal(srcSvg) {{
+    const clone = srcSvg.cloneNode(true);
+    const origId = srcSvg.getAttribute("id");
+    const suffix = "-modal";
+    const idMap = new Map();
+
+    if (origId) {{
+      const modalId = `${{origId}}${{suffix}}`;
+      clone.setAttribute("id", modalId);
+      idMap.set(origId, modalId);
+    }} else {{
+      clone.setAttribute("id", "mermaid-modal-svg");
+    }}
+
+    clone.querySelectorAll("[id]").forEach((el) => {{
+      const oldId = el.getAttribute("id");
+      if (!oldId) return;
+      const newId = `${{oldId}}${{suffix}}`;
+      el.setAttribute("id", newId);
+      idMap.set(oldId, newId);
+    }});
+
+    if (origId) {{
+      const escaped = origId.replace(/[.*+?^${{}}()|[\\]\\\\]/g, "\\\\$&");
+      const selectorRe = new RegExp(`#${{escaped}}(?=[\\\\s{{.:,[>+~]|$)`, "g");
+      clone.querySelectorAll("style").forEach((styleEl) => {{
+        styleEl.textContent = (styleEl.textContent || "").replace(selectorRe, `#${{origId}}${{suffix}}`);
+      }});
+    }}
+
+    if (idMap.size > 0) {{
+      const urlRe = /url\\((['"]?)#([^)'"]+)\\1\\)/g;
+      clone.querySelectorAll("*").forEach((el) => {{
+        for (const attr of Array.from(el.attributes)) {{
+          if (attr.name === "id") continue;
+          const val = attr.value;
+          if (!val || !val.includes("#")) continue;
+          if ((attr.name === "href" || attr.name === "xlink:href") && val.startsWith("#")) {{
+            const target = val.slice(1);
+            if (idMap.has(target)) el.setAttribute(attr.name, `#${{idMap.get(target)}}`);
+          }} else if (val.includes("url(")) {{
+            const updated = val.replace(urlRe, (m, q, refId) =>
+              idMap.has(refId) ? `url(${{q}}#${{idMap.get(refId)}}${{q}})` : m
+            );
+            if (updated !== val) el.setAttribute(attr.name, updated);
+          }}
+        }}
+      }});
+    }}
+    return clone;
+  }}
+
   function initMermaidInteractive() {{
     document.querySelectorAll(".mermaid-wrap").forEach((wrap) => {{
       const viewport = wrap.querySelector(".mermaid-viewport");
@@ -925,10 +1004,21 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
       const size = _measureSvgNaturalSize(svg);
       svg.dataset.baseWidth = String(size.width);
       svg.dataset.baseHeight = String(size.height);
-      _applySvgScale(svg, 1.0);
+      const availW = Math.max(240, (viewport ? viewport.clientWidth : 640) - 28);
+      const inlineFit = _computeFitScale(size.width, size.height, availW, 340, 0.92, 0.18);
+      svg.dataset.fitScale = String(inlineFit);
+      _applySvgScale(svg, inlineFit);
+      const label = wrap.querySelector(".m-zoom-label");
+      if (label) label.textContent = `${{Math.round(inlineFit * 100)}}%`;
       if (viewport && !viewport.dataset.boundClick) {{
         viewport.dataset.boundClick = "1";
         viewport.addEventListener("click", () => openMermaidModal(wrap));
+        viewport.addEventListener("keydown", (e) => {{
+          if (e.key === "Enter" || e.key === " ") {{
+            e.preventDefault();
+            openMermaidModal(wrap);
+          }}
+        }});
       }}
     }});
   }}
@@ -938,7 +1028,7 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     const svg = wrap && wrap.querySelector("svg");
     if (!svg) return;
     const cur = parseFloat(svg.dataset.scale || "1");
-    const next = Math.min(2.5, Math.max(0.5, Math.round((cur + delta) * 100) / 100));
+    const next = Math.min(2.5, Math.max(0.2, Math.round((cur + delta) * 100) / 100));
     _applySvgScale(svg, next);
     const label = wrap.querySelector(".m-zoom-label");
     if (label) label.textContent = `${{Math.round(next * 100)}}%`;
@@ -951,27 +1041,39 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     if (!viewport || !svg) return;
     const cur = parseFloat(svg.dataset.scale || "1");
     const baseW = parseFloat(svg.dataset.baseWidth || "640");
-    const availW = Math.max(240, viewport.clientWidth - 32);
-    const fitScale = Math.min(1.5, Math.max(0.5, Math.round((availW / baseW) * 100) / 100));
-    const next = Math.abs(cur - 1.0) > 0.05 ? 1.0 : fitScale;
+    const baseH = parseFloat(svg.dataset.baseHeight || "400");
+    const availW = Math.max(240, viewport.clientWidth - 28);
+    const fitScale = _computeFitScale(baseW, baseH, availW, 340, 0.92, 0.18);
+    svg.dataset.fitScale = String(fitScale);
+    const next = Math.abs(cur - fitScale) < 0.05 ? 1.0 : fitScale;
     _applySvgScale(svg, next);
     const label = wrap.querySelector(".m-zoom-label");
     if (label) label.textContent = `${{Math.round(next * 100)}}%`;
   }}
 
   let _modalScale = 1.0;
+  let _lastFocusedEl = null;
   function _getModalSvg() {{
     const stage = document.getElementById("mermaidModalStage");
     return stage ? stage.querySelector("svg") : null;
   }}
 
+  function _updateModalPannable(canvas) {{
+    if (!canvas) return;
+    const canPan = canvas.scrollWidth > canvas.clientWidth + 2 || canvas.scrollHeight > canvas.clientHeight + 2;
+    canvas.classList.toggle("pannable", canPan);
+    if (!canPan) canvas.classList.remove("dragging");
+  }}
+
   function _syncModalScale(next) {{
     const svg = _getModalSvg();
+    const canvas = document.getElementById("mermaidModalCanvas");
     if (!svg) return;
-    _modalScale = Math.min(3.0, Math.max(0.5, Math.round(next * 100) / 100));
+    _modalScale = Math.min(3.0, Math.max(0.15, Math.round(next * 100) / 100));
     _applySvgScale(svg, _modalScale);
     const label = document.getElementById("mermaidModalZoomLabel");
     if (label) label.textContent = `${{Math.round(_modalScale * 100)}}%`;
+    _updateModalPannable(canvas);
   }}
 
   function openMermaidModal(triggerEl) {{
@@ -981,13 +1083,15 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     const stage = document.getElementById("mermaidModalStage");
     const titleEl = document.getElementById("mermaidModalTitle");
     const canvas = document.getElementById("mermaidModalCanvas");
+    const closeBtn = document.getElementById("mermaidModalCloseBtn");
     if (!srcSvg || !modal || !stage) return;
 
+    _lastFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     titleEl.textContent = (wrap.dataset.diagramTitle || "選答決策樹") + " — 決策樹放大檢視";
-    const clone = srcSvg.cloneNode(true);
-    clone.removeAttribute("id");
-    clone.dataset.baseWidth = srcSvg.dataset.baseWidth || String(_measureSvgNaturalSize(srcSvg).width);
-    clone.dataset.baseHeight = srcSvg.dataset.baseHeight || String(_measureSvgNaturalSize(srcSvg).height);
+    const clone = _cloneMermaidSvgForModal(srcSvg);
+    const natural = _measureSvgNaturalSize(srcSvg);
+    clone.dataset.baseWidth = srcSvg.dataset.baseWidth || String(natural.width);
+    clone.dataset.baseHeight = srcSvg.dataset.baseHeight || String(natural.height);
     stage.innerHTML = "";
     stage.appendChild(clone);
     modal.classList.add("open");
@@ -995,19 +1099,26 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
 
     const baseW = parseFloat(clone.dataset.baseWidth);
     const baseH = parseFloat(clone.dataset.baseHeight);
-    const availW = Math.max(320, canvas.clientWidth - 48);
-    const availH = Math.max(240, canvas.clientHeight - 48);
-    const fitScale = Math.min(availW / baseW, availH / baseH, 2.2);
-    _syncModalScale(Math.max(1.0, Math.round(fitScale * 100) / 100));
+    const availW = Math.max(280, canvas.clientWidth - 40);
+    const availH = Math.max(200, canvas.clientHeight - 40);
+    const fitScale = _computeFitScale(baseW, baseH, availW, availH, 1.35, 0.15);
+    _syncModalScale(fitScale);
     canvas.scrollTop = 0;
     canvas.scrollLeft = 0;
+    if (closeBtn) closeBtn.focus();
   }}
 
   function closeMermaidModal() {{
     const modal = document.getElementById("mermaidModal");
+    const stage = document.getElementById("mermaidModalStage");
     if (!modal) return;
     modal.classList.remove("open");
+    if (stage) stage.innerHTML = "";
     document.body.style.overflow = "";
+    if (_lastFocusedEl && typeof _lastFocusedEl.focus === "function") {{
+      _lastFocusedEl.focus();
+    }}
+    _lastFocusedEl = null;
   }}
 
   function zoomModalMermaid(delta) {{
@@ -1020,9 +1131,9 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     if (!svg || !canvas) return;
     const baseW = parseFloat(svg.dataset.baseWidth || "640");
     const baseH = parseFloat(svg.dataset.baseHeight || "400");
-    const availW = Math.max(320, canvas.clientWidth - 48);
-    const availH = Math.max(240, canvas.clientHeight - 48);
-    _syncModalScale(Math.min(availW / baseW, availH / baseH, 2.5));
+    const availW = Math.max(280, canvas.clientWidth - 40);
+    const availH = Math.max(200, canvas.clientHeight - 40);
+    _syncModalScale(_computeFitScale(baseW, baseH, availW, availH, 1.8, 0.15));
   }}
 
   function resetModalMermaid() {{
@@ -1041,7 +1152,8 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     canvas.addEventListener("wheel", (e) => {{
       if (!modal.classList.contains("open")) return;
       e.preventDefault();
-      zoomModalMermaid(e.deltaY < 0 ? 0.15 : -0.15);
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      _syncModalScale(_modalScale * factor);
     }}, {{ passive: false }});
 
     let dragging = false;
@@ -1050,7 +1162,7 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     let startLeft = 0;
     let startTop = 0;
     canvas.addEventListener("mousedown", (e) => {{
-      if (e.button !== 0) return;
+      if (e.button !== 0 || !canvas.classList.contains("pannable")) return;
       dragging = true;
       canvas.classList.add("dragging");
       startX = e.clientX;
@@ -1087,9 +1199,9 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
         useMaxWidth: false,
         htmlLabels: true,
         curve: "basis",
-        nodeSpacing: 42,
-        rankSpacing: 52,
-        padding: 16
+        nodeSpacing: 32,
+        rankSpacing: 44,
+        padding: 14
       }},
       themeVariables: {{
         fontSize: "17px",

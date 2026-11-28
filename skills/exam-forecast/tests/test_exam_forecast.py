@@ -499,6 +499,151 @@ class TestExamForecastSkill(unittest.TestCase):
             self.assertIn("只看有近期變動／時事訊號", text)
             self.assertNotIn("只看有新修法／判決訊號", text)
 
+    def _build_composite_50q_fixture(self) -> tuple[str, str]:
+        q_lines: list[str] = []
+        for i in range(1, 16):
+            q_lines.append(
+                f"{i} 依憲法增修條文第{i}條意旨，關於憲法基本權之保障，下列何者正確？\n"
+                "(A)甲 (B)乙 (C)丙 (D)丁\n"
+            )
+        for i in range(16, 31):
+            q_lines.append(
+                f"{i} 依民法及刑法第{i}條規定，關於法律適用與權利義務，下列何者正確？\n"
+                "(A)甲 (B)乙 (C)丙 (D)丁\n"
+            )
+        for i in range(31, 51):
+            q_lines.append(
+                f"{i} The municipal council decided to implement an innovative recycling policy to reduce urban waste.\n"
+                "(A)enhance (B)abandon (C)postpone (D)ignore\n"
+            )
+        ans_text = (
+            "題號 " + " ".join(f"第{i}題" for i in range(1, 51)) + "\n"
+            "答案 " + " ".join("ABCD"[i % 4] for i in range(50)) + "\n"
+        )
+        return "".join(q_lines), ans_text
+
+    def test_composite_paper_question_range_slicing(self) -> None:
+        q_text, ans_text = self._build_composite_50q_fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            wd = Path(tmp)
+            profile, _ = load_subject_profile(archetype="law_mcq")
+            profile["ingestion"]["target_keywords"] = ["地方"]
+            profile["ingestion"]["target_group_label"] = "地特三等"
+            profile["parsing"]["question_range_rules"] = [
+                {"keywords": ["英文"], "match_mode": "any", "start": 1, "end": 30}
+            ]
+
+            ext_path = wd / "extraction.json"
+            sel_path = wd / "selection.json"
+            out_path = wd / "mcq_dataset.json"
+            ext_path.write_text(json.dumps({
+                "documents": [
+                    {"sha256": "hq", "pages": [{"page": 1, "text": q_text}]},
+                    {"sha256": "ha", "pages": [{"page": 1, "text": ans_text}]},
+                ]
+            }, ensure_ascii=False), encoding="utf-8")
+            sel_path.write_text(json.dumps({
+                "target_keyword": "地方",
+                "profile": profile,
+                "selected_sources": [
+                    {"path": str(wd / "a.pdf"), "relative_path": "114_地方三等_法學知識與英文_答案.pdf", "sha256": "ha"},
+                    {"path": str(wd / "q.pdf"), "relative_path": "114_地方三等_法學知識與英文_試題.pdf", "sha256": "hq"},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+
+            ds = build_mcq_dataset(ext_path, sel_path, out_path, expected_questions_per_paper="auto")
+            self.assertEqual(ds["paper_count"], 1)
+            self.assertEqual(ds["validation_issue_count"], 0)
+            paper = ds["papers"][0]
+            self.assertEqual(paper["slice_range"], [1, 30])
+            self.assertEqual(paper["expected_count"], 30)
+            self.assertEqual(paper["parsed_count"], 30)
+            self.assertEqual(paper["questions"][0]["question_number"], 1)
+            self.assertEqual(paper["questions"][-1]["question_number"], 30)
+            self.assertEqual(paper["questions"][0]["answer"], "A")
+            self.assertEqual(paper["questions"][29]["answer"], "B")
+
+    def test_composite_paper_wrong_slice_triggers_english_warning(self) -> None:
+        q_text, ans_text = self._build_composite_50q_fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            wd = Path(tmp)
+            profile, _ = load_subject_profile(archetype="law_mcq")
+            profile["parsing"]["question_range_rules"] = [
+                {"keywords": ["英文"], "match_mode": "any", "start": 31, "end": 45}
+            ]
+
+            ext_path = wd / "extraction.json"
+            sel_path = wd / "selection.json"
+            out_path = wd / "mcq_dataset.json"
+            ext_path.write_text(json.dumps({
+                "documents": [
+                    {"sha256": "hq", "pages": [{"page": 1, "text": q_text}]},
+                    {"sha256": "ha", "pages": [{"page": 1, "text": ans_text}]},
+                ]
+            }, ensure_ascii=False), encoding="utf-8")
+            sel_path.write_text(json.dumps({
+                "target_keyword": "地方",
+                "profile": profile,
+                "selected_sources": [
+                    {"path": str(wd / "a.pdf"), "relative_path": "114_地方三等_法學知識與英文_答案.pdf", "sha256": "ha"},
+                    {"path": str(wd / "q.pdf"), "relative_path": "114_地方三等_法學知識與英文_試題.pdf", "sha256": "hq"},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+
+            ds = build_mcq_dataset(ext_path, sel_path, out_path, expected_questions_per_paper="auto")
+            self.assertEqual(ds["validation_issue_count"], 1)
+            issue = ds["validation_issues"][0]
+            self.assertIn("suspect_wrong_section_slice", issue)
+            self.assertGreaterEqual(len(issue["suspect_wrong_section_slice"]), 2)
+            self.assertEqual(ds["papers"][0]["status"], "needs_manual_check")
+
+    def test_hash_filename_paper_code_split_and_header_slice(self) -> None:
+        q_body, ans_body = self._build_composite_50q_fixture()
+        q_3301 = "科 目：法學知識與英文（包括中華民國憲法、法學緒論、英文）\n代號：3301\n" + q_body
+        q_3401 = "科 目：法學知識與英文（包括中華民國憲法、法學緒論、英文）\n代號：3401\n" + q_body
+        a_3301 = "試題代號：3301\n" + ans_body
+        a_3401 = "試題代號：3401\n題號 " + " ".join(f"第{i}題" for i in range(1, 51)) + "\n答案 " + " ".join("D" for _ in range(50)) + "\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wd = Path(tmp)
+            profile, _ = load_subject_profile(archetype="law_mcq")
+            profile["ingestion"]["target_keywords"] = ["地方"]
+            profile["ingestion"]["target_group_label"] = "地特三四等"
+            profile["parsing"]["question_range_rules"] = [
+                {"keywords": ["法學知識與英文"], "match_mode": "any", "start": 1, "end": 30}
+            ]
+            ext_path = wd / "extraction.json"
+            sel_path = wd / "selection.json"
+            out_path = wd / "mcq_dataset.json"
+            ext_path.write_text(json.dumps({
+                "documents": [
+                    {"sha256": "hq33", "pages": [{"page": 1, "text": q_3301}]},
+                    {"sha256": "hq34", "pages": [{"page": 1, "text": q_3401}]},
+                    {"sha256": "ha33", "pages": [{"page": 1, "text": a_3301}]},
+                    {"sha256": "ha34", "pages": [{"page": 1, "text": a_3401}]},
+                ]
+            }, ensure_ascii=False), encoding="utf-8")
+            sel_path.write_text(json.dumps({
+                "target_keyword": "地方",
+                "profile": profile,
+                "selected_sources": [
+                    {"path": str(wd / "a1.pdf"), "relative_path": "114_114年地方考試_地方_871805_測驗答案.pdf", "sha256": "ha33"},
+                    {"path": str(wd / "a2.pdf"), "relative_path": "114_114年地方考試_地方_6b6df0_測驗答案.pdf", "sha256": "ha34"},
+                    {"path": str(wd / "q1.pdf"), "relative_path": "114_114年地方考試_地方政府_15d0c0_試題.pdf", "sha256": "hq33"},
+                    {"path": str(wd / "q2.pdf"), "relative_path": "114_114年地方考試_地方政府_3281d6_試題.pdf", "sha256": "hq34"},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+
+            ds = build_mcq_dataset(ext_path, sel_path, out_path, expected_questions_per_paper="auto")
+            self.assertEqual(ds["paper_count"], 2)
+            self.assertEqual(ds["validation_issue_count"], 0)
+            by_id = {p["paper_id"]: p for p in ds["papers"]}
+            self.assertIn("114_地特三四等_3301", by_id)
+            self.assertIn("114_地特三四等_3401", by_id)
+            self.assertEqual(by_id["114_地特三四等_3301"]["parsed_count"], 30)
+            self.assertEqual(by_id["114_地特三四等_3301"]["questions"][0]["answer"], "A")
+            self.assertEqual(by_id["114_地特三四等_3401"]["questions"][0]["answer"], "D")
+
 
 if __name__ == "__main__":
     unittest.main()

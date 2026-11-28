@@ -194,6 +194,75 @@ def _detect_question_warnings(stem: str, options: dict[str, str]) -> list[str]:
     return warnings
 
 
+def _latin_letter_ratio(text: str) -> float:
+    """Return ratio of ASCII Latin letters to (ASCII letters + CJK ideographs)."""
+    latin_cnt = len(re.findall(r"[A-Za-z]", text))
+    cjk_cnt = len(re.findall(r"[\u4e00-\u9fff]", text))
+    total = latin_cnt + cjk_cnt
+    if total == 0:
+        return 0.0
+    return latin_cnt / total
+
+
+def _extract_paper_code(pages_text: list[str]) -> str | None:
+    """Extract MOEX paper code (e.g. 試題代號/代號 3301) from first page text."""
+    if not pages_text:
+        return None
+    head = pages_text[0]
+    m = re.search(r"(?:試\s*題\s*)?代\s*號\s*[:：]\s*(\d{3,5})", head)
+    return m.group(1) if m else None
+
+
+def _extract_subject_signature(pages_text: list[str]) -> str:
+    """Extract normalized subject title from page 1 for code-less answer sheet matching."""
+    if not pages_text:
+        return ""
+    m = re.search(r"科\s*目(?:\s*名\s*稱)?\s*[:：]\s*([^\n]+)", pages_text[0])
+    if not m:
+        return ""
+    sig = m.group(1).translate(PUA_OPTION_MAP)
+    sig = re.sub(r"\(試題代號.*$", "", sig)
+    return re.sub(r"\s+", "", sig)
+
+
+def resolve_question_range(
+    exam_group: str,
+    relative_path: str,
+    parsing_cfg: dict[str, Any] | None,
+    header_text: str = "",
+) -> tuple[int, int] | None:
+    """Match question_range_rules for composite papers (e.g. Q1-30 excluding English)."""
+    if not parsing_cfg:
+        return None
+    rules = parsing_cfg.get("question_range_rules") or []
+    norm_path = relative_path.replace("\\", "/")
+    search_text = f"{norm_path}\n{header_text}" if header_text else norm_path
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        rule_groups = [str(g) for g in (rule.get("exam_groups") or []) if g]
+        rule_kws = [str(k) for k in (rule.get("keywords") or []) if k]
+        match_mode = str(rule.get("match_mode", "any")).lower()
+
+        if rule_groups and exam_group not in rule_groups:
+            continue
+        if rule_kws:
+            matched_kw = (
+                all(k in search_text for k in rule_kws)
+                if match_mode == "all"
+                else any(k in search_text for k in rule_kws)
+            )
+            if not matched_kw:
+                continue
+
+        if "start" in rule and "end" in rule:
+            start_q = int(rule["start"])
+            end_q = int(rule["end"])
+            if 1 <= start_q <= end_q:
+                return start_q, end_q
+    return None
+
+
 def parse_mcq_questions(
     pages_text: list[str],
     expected_total: int | None = 50,
@@ -400,12 +469,82 @@ def build_mcq_dataset(
         else:
             bucket["official_answer_sources"].append(src)
 
+    expanded_buckets: dict[tuple[int | None, str], dict[str, Any]] = {}
+    for (year, exam_group), bucket in papers_by_key.items():
+        if len(bucket["question_sources"]) <= 1:
+            expanded_buckets[(year, exam_group)] = bucket
+            continue
+
+        def _src_pages(src_item: dict[str, Any]) -> list[str]:
+            return [p.get("text", "") for p in doc_by_sha.get(src_item["sha256"], {}).get("pages", [])]
+
+        q_codes: list[str] = []
+        q_sigs: dict[str, str] = {}
+        for idx, q_src in enumerate(bucket["question_sources"], start=1):
+            q_pages = _src_pages(q_src)
+            code = _extract_paper_code(q_pages) or f"p{idx}"
+            q_codes.append(code)
+            q_sigs[code] = _extract_subject_signature(q_pages)
+            sub_group = f"{exam_group}_{code}"
+            sub_b = expanded_buckets.setdefault(
+                (year, sub_group),
+                {
+                    "year": year,
+                    "exam_group": sub_group,
+                    "base_exam_group": exam_group,
+                    "is_target": bucket["is_target"],
+                    "question_sources": [],
+                    "official_answer_sources": [],
+                    "corrected_answer_sources": [],
+                },
+            )
+            sub_b["question_sources"].append(q_src)
+
+        for role_key in ("official_answer_sources", "corrected_answer_sources"):
+            for a_src in bucket[role_key]:
+                a_pages = _src_pages(a_src)
+                code = _extract_paper_code(a_pages)
+                if not code:
+                    layout_pages = _extract_layout_pages(Path(a_src["path"]))
+                    if layout_pages:
+                        a_pages = layout_pages
+                        code = _extract_paper_code(layout_pages)
+                target_code = code if code in q_codes else None
+                if target_code is None:
+                    a_sig = _extract_subject_signature(a_pages)
+                    if a_sig:
+                        sig_hits = [c for c, s in q_sigs.items() if s and (a_sig == s or a_sig in s or s in a_sig)]
+                        if len(sig_hits) == 1:
+                            target_code = sig_hits[0]
+                if target_code is None:
+                    target_code = code or q_codes[0]
+
+                eff_role = role_key
+                head_txt = a_pages[0] if a_pages else ""
+                if role_key == "official_answer_sources" and ("標準答案更正" in head_txt or "更正答案" in head_txt):
+                    eff_role = "corrected_answer_sources"
+
+                sub_group = f"{exam_group}_{target_code}"
+                sub_b = expanded_buckets.setdefault(
+                    (year, sub_group),
+                    {
+                        "year": year,
+                        "exam_group": sub_group,
+                        "base_exam_group": exam_group,
+                        "is_target": bucket["is_target"],
+                        "question_sources": [],
+                        "official_answer_sources": [],
+                        "corrected_answer_sources": [],
+                    },
+                )
+                sub_b[eff_role].append(a_src)
+
     papers: list[dict[str, Any]] = []
     total_questions = 0
     validation_issues: list[dict[str, Any]] = []
 
     for (year, exam_group), bucket in sorted(
-        papers_by_key.items(), key=lambda kv: (kv[0][0] or 0, kv[0][1])
+        expanded_buckets.items(), key=lambda kv: (kv[0][0] or 0, kv[0][1])
     ):
         if not bucket["question_sources"]:
             validation_issues.append({"year": year, "exam_group": exam_group, "issue": "missing_question_pdf"})
@@ -440,7 +579,18 @@ def build_mcq_dataset(
             statute_re=statute_re,
         )
 
-        if auto_expected:
+        header_text = raw_pages[0] if raw_pages else ""
+        slice_range = resolve_question_range(
+            bucket.get("base_exam_group", exam_group),
+            q_src["relative_path"],
+            parsing_cfg,
+            header_text=header_text,
+        )
+        if slice_range is not None:
+            start_q, end_q = slice_range
+            parsed_qs = [q for q in parsed_qs if start_q <= q["question_number"] <= end_q]
+            paper_expected = end_q - start_q + 1
+        elif auto_expected:
             if max_ans_q > 0:
                 paper_expected = max_ans_q
             elif len(parsed_qs) in (15, 20, 25, 30, 40, 50, 60, 75, 80, 100):
@@ -475,10 +625,23 @@ def build_mcq_dataset(
             if q.get("warnings"):
                 visual_warning_qnums.append(qnum)
 
+        non_cjk_qnums: list[int] = []
+        if slice_range is not None:
+            warn_ratio = float(parsing_cfg.get("warn_non_cjk_ratio", 0.5))
+            for q in parsed_qs:
+                stem_txt = str(q.get("stem", ""))
+                if len(stem_txt) >= 20 and _latin_letter_ratio(stem_txt) >= warn_ratio:
+                    non_cjk_qnums.append(q["question_number"])
+        suspect_wrong_slice = bool(
+            slice_range is not None
+            and parsed_qs
+            and len(non_cjk_qnums) >= max(2, int(len(parsed_qs) * 0.15))
+        )
+
         status = "ok"
-        if len(parsed_qs) != paper_expected or missing_ans or missing_opts:
+        if len(parsed_qs) != paper_expected or missing_ans or missing_opts or suspect_wrong_slice:
             status = "needs_manual_check"
-            validation_issues.append({
+            issue_entry: dict[str, Any] = {
                 "paper_id": paper_id,
                 "expected_count": paper_expected,
                 "parsed_count": len(parsed_qs),
@@ -486,10 +649,13 @@ def build_mcq_dataset(
                 "missing_options": missing_opts[:10],
                 "visual_warnings": visual_warning_qnums[:10],
                 "source": q_src["relative_path"],
-            })
+            }
+            if suspect_wrong_slice:
+                issue_entry["suspect_wrong_section_slice"] = non_cjk_qnums[:10]
+            validation_issues.append(issue_entry)
 
         total_questions += len(parsed_qs)
-        papers.append({
+        paper_entry: dict[str, Any] = {
             "paper_id": paper_id,
             "year": year,
             "exam_group": exam_group,
@@ -502,7 +668,10 @@ def build_mcq_dataset(
             "parsed_count": len(parsed_qs),
             "status": status,
             "questions": parsed_qs,
-        })
+        }
+        if slice_range is not None:
+            paper_entry["slice_range"] = [slice_range[0], slice_range[1]]
+        papers.append(paper_entry)
 
     dataset = {
         "schema_version": 1,

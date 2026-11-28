@@ -685,6 +685,13 @@ class TestMcqPlaybook(unittest.TestCase):
             self.assertIn("openMermaidModal", html_text)
             self.assertIn("zoomInlineMermaid", html_text)
             self.assertIn("fitInlineMermaid", html_text)
+            self.assertIn("_cloneMermaidSvgForModal", html_text)
+            self.assertNotIn('clone.removeAttribute("id")', html_text)
+            self.assertIn("_computeFitScale", html_text)
+            self.assertIn("min(92vw, 1280px)", html_text)
+            self.assertIn("min(84vh, 780px)", html_text)
+            self.assertIn(".pannable", html_text)
+            self.assertNotIn("Math.max(1.0, Math.round(fitScale", html_text)
 
 
 if __name__ == "__main__":

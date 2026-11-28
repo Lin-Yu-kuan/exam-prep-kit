@@ -31,7 +31,8 @@
     "mixed_paper_mode": "auto",
     "enable_passage_inheritance": true,
     "flag_visual_or_formula_gaps": true,
-    "extra_statute_names": []
+    "extra_statute_names": [],
+    "question_range_rules": []
   },
   "terminology": {
     "subtitle": "整合歷屆目標考科、同年度跨考外溢考題、最新修法與實務裁定之視覺化複習指南",
