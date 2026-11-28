@@ -643,6 +643,49 @@ class TestMcqPlaybook(unittest.TestCase):
             self.assertIn("變動紅燈", html_text)
             self.assertNotIn("新法紅燈", html_text)
 
+    def test_handbook_mermaid_zoom_and_fullscreen_modal_template(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            packs_dir = root / "packs"
+            cards_dir = root / "cards"
+            packs_dir.mkdir()
+            cards_dir.mkdir()
+            (packs_dir / "manifest.json").write_text(json.dumps({"topics": []}), encoding="utf-8")
+
+            card = {
+                "schema_version": 1,
+                "topic_id": "HRS-03",
+                "topic_label": "公務人員考績、懲戒與保障",
+                "domain": "人事行政",
+                "tier": "A",
+                "rank": 1,
+                "score": 0.9,
+                "card_type": "decision_tree",
+                "triage_reason": "流程分流判斷",
+                "triggers": ["復審", "申訴"],
+                "mermaid_tree": 'flowchart TD\nA["身分改變？"] -->|是| B["復審"]\nA -->|否| C["申訴"]',
+                "trap_radar": [
+                    {"trap_name": "救濟混淆", "distractor_pattern": "管理措施誤選復審", "counter_rule": "身分改變才復審", "evidence_qids": ["Q1"]},
+                    {"trap_name": "期間錯置", "distractor_pattern": "把30日改成60日", "counter_rule": "均為30日", "evidence_qids": ["Q1"]},
+                ],
+                "noise_questions": [],
+                "dry_run": [
+                    {"question_id": "Q1", "summary": "免職救濟", "path_taken": "身分改變 -> 復審", "predicted_answer": "A", "official_answer": "A", "passed": True, "note": ""},
+                ],
+            }
+            (cards_dir / "HRS-03.json").write_text(json.dumps(card, ensure_ascii=False), encoding="utf-8")
+            build_handbook(root, subject="行政學概要", target_exam="115年地方特考四等")
+
+            html_text = (root / "playbook_handbook.html").read_text(encoding="utf-8")
+            self.assertIn("useMaxWidth: false", html_text)
+            self.assertIn('fontSize: "17px"', html_text)
+            self.assertIn("mermaid-toolbar", html_text)
+            self.assertIn("mermaid-viewport", html_text)
+            self.assertIn('id="mermaidModal"', html_text)
+            self.assertIn("openMermaidModal", html_text)
+            self.assertIn("zoomInlineMermaid", html_text)
+            self.assertIn("fitInlineMermaid", html_text)
+
 
 if __name__ == "__main__":
     unittest.main()

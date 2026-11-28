@@ -220,10 +220,23 @@ def _render_card_html(card: dict[str, Any], term: dict[str, str] | None = None) 
     mermaid_html = ""
     if card.get("mermaid_tree"):
         mermaid_code = html.escape(str(card["mermaid_tree"]).strip())
+        diagram_title = html.escape(f"{card.get('topic_id', '')} {card.get('topic_label', '')}".strip())
         mermaid_html = f"""<div class="section-block">
   <h3>選答決策樹</h3>
-  <div class="mermaid-wrap">
-    <pre class="mermaid">{mermaid_code}</pre>
+  <div class="mermaid-wrap" data-diagram-title="{diagram_title}">
+    <div class="mermaid-toolbar">
+      <span class="mermaid-hint">可捲動、縮放，或點擊圖表全螢幕檢視</span>
+      <div class="mermaid-actions">
+        <button type="button" class="m-btn" title="縮小" onclick="zoomInlineMermaid(this, -0.2)">－</button>
+        <span class="m-zoom-label">100%</span>
+        <button type="button" class="m-btn" title="放大" onclick="zoomInlineMermaid(this, 0.2)">＋</button>
+        <button type="button" class="m-btn" title="適應卡片寬度／原寸切換" onclick="fitInlineMermaid(this)">適應寬度</button>
+        <button type="button" class="m-btn m-btn-primary" title="全螢幕放大檢視" onclick="openMermaidModal(this)">⛶ 全螢幕放大</button>
+      </div>
+    </div>
+    <div class="mermaid-viewport" title="點擊可全螢幕放大檢視">
+      <div class="mermaid-stage"><pre class="mermaid">{mermaid_code}</pre></div>
+    </div>
   </div>
 </div>"""
 
@@ -669,10 +682,126 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     color: #1e293b;
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 0.9rem;
-    overflow-x: auto;
+    overflow: hidden;
   }}
-  pre.mermaid {{ margin: 0; font-size: 0.86rem; }}
+  .mermaid-toolbar {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    background: #f1efe9;
+    border-bottom: 1px solid #e2ddd3;
+    font-size: 0.8rem;
+    color: #475569;
+  }}
+  .mermaid-actions {{
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }}
+  .m-btn {{
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #1e293b;
+    border-radius: 6px;
+    padding: 0.2rem 0.52rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1.3;
+  }}
+  .m-btn:hover {{ background: #f8fafc; border-color: #94a3b8; }}
+  .m-btn-primary {{
+    background: #0f766e;
+    border-color: #0f766e;
+    color: #ffffff;
+  }}
+  .m-btn-primary:hover {{ background: #0d9488; border-color: #0d9488; }}
+  .m-zoom-label {{
+    min-width: 3rem;
+    text-align: center;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+  }}
+  .mermaid-viewport {{
+    padding: 0.9rem;
+    overflow: auto;
+    max-height: 540px;
+    cursor: zoom-in;
+  }}
+  .mermaid-stage {{
+    display: inline-block;
+    min-width: 100%;
+  }}
+  .mermaid-stage svg {{
+    display: block;
+    max-width: none !important;
+    height: auto;
+  }}
+  pre.mermaid {{ margin: 0; font-size: 0.95rem; }}
+  .mermaid-modal {{
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(15, 23, 42, 0.82);
+    backdrop-filter: blur(4px);
+    display: none;
+    flex-direction: column;
+    padding: 1rem;
+  }}
+  .mermaid-modal.open {{ display: flex; }}
+  .mermaid-modal-dialog {{
+    background: #faf9f6;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
+  }}
+  .mermaid-modal-header {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.7rem 1rem;
+    background: #f1efe9;
+    border-bottom: 1px solid #e2ddd3;
+  }}
+  .mermaid-modal-title {{
+    font-weight: 700;
+    font-size: 0.98rem;
+    color: #0f172a;
+  }}
+  .mermaid-modal-canvas {{
+    flex: 1;
+    overflow: auto;
+    padding: 1.5rem;
+    cursor: grab;
+    background: #faf9f6;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+  }}
+  .mermaid-modal-canvas.dragging {{
+    cursor: grabbing;
+    user-select: none;
+  }}
+  .mermaid-modal-stage {{
+    margin: auto;
+  }}
+  .mermaid-modal-stage svg {{
+    display: block;
+    max-width: none !important;
+  }}
   .table-wrap {{ overflow-x: auto; }}
   table {{ width: 100%; border-collapse: collapse; font-size: 0.9rem; }}
   th, td {{
@@ -702,9 +831,11 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
     .sidebar {{ position: static; max-height: none; }}
   }}
   @media print {{
-    .topbar, .sidebar, .reveal-btn, .done-toggle {{ display: none !important; }}
+    .topbar, .sidebar, .reveal-btn, .done-toggle, .mermaid-toolbar, .mermaid-modal {{ display: none !important; }}
     .layout {{ display: block; padding: 0; }}
     .card {{ break-inside: avoid; box-shadow: none; }}
+    .mermaid-viewport {{ max-height: none; overflow: visible; }}
+    .mermaid-stage svg {{ max-width: 100% !important; width: auto !important; height: auto !important; }}
   }}
 </style>
 </head>
@@ -745,10 +876,227 @@ def compile_html(manifest: dict[str, Any], cards: list[dict[str, Any]], title: s
   </main>
 </div>
 
+<div id="mermaidModal" class="mermaid-modal" role="dialog" aria-modal="true" aria-labelledby="mermaidModalTitle">
+  <div class="mermaid-modal-dialog">
+    <div class="mermaid-modal-header">
+      <div id="mermaidModalTitle" class="mermaid-modal-title">選答決策樹</div>
+      <div class="mermaid-actions">
+        <button type="button" class="m-btn" title="縮小 (-)" onclick="zoomModalMermaid(-0.2)">－</button>
+        <span id="mermaidModalZoomLabel" class="m-zoom-label">100%</span>
+        <button type="button" class="m-btn" title="放大 (+)" onclick="zoomModalMermaid(0.2)">＋</button>
+        <button type="button" class="m-btn" title="適應視窗" onclick="fitModalMermaid()">適應視窗</button>
+        <button type="button" class="m-btn" title="重設 100% (0)" onclick="resetModalMermaid()">100%</button>
+        <button type="button" class="m-btn m-btn-primary" title="關閉 (Esc)" onclick="closeMermaidModal()">✕ 關閉 (Esc)</button>
+      </div>
+    </div>
+    <div id="mermaidModalCanvas" class="mermaid-modal-canvas" title="按住左鍵可拖曳平移，滾輪可縮放">
+      <div id="mermaidModalStage" class="mermaid-modal-stage"></div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
 <script>
+  function _measureSvgNaturalSize(svg) {{
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    if (vb && vb.width > 0 && vb.height > 0) {{
+      return {{ width: vb.width, height: vb.height }};
+    }}
+    const rect = svg.getBoundingClientRect();
+    const attrW = parseFloat(svg.getAttribute("width")) || rect.width || 640;
+    const attrH = parseFloat(svg.getAttribute("height")) || rect.height || 400;
+    return {{ width: attrW, height: attrH }};
+  }}
+
+  function _applySvgScale(svg, scale) {{
+    const baseW = parseFloat(svg.dataset.baseWidth || "640");
+    const baseH = parseFloat(svg.dataset.baseHeight || "400");
+    svg.style.width = `${{Math.round(baseW * scale)}}px`;
+    svg.style.height = `${{Math.round(baseH * scale)}}px`;
+    svg.style.maxWidth = "none";
+    svg.dataset.scale = String(scale);
+  }}
+
+  function initMermaidInteractive() {{
+    document.querySelectorAll(".mermaid-wrap").forEach((wrap) => {{
+      const viewport = wrap.querySelector(".mermaid-viewport");
+      const svg = wrap.querySelector("svg");
+      if (!svg) return;
+      const size = _measureSvgNaturalSize(svg);
+      svg.dataset.baseWidth = String(size.width);
+      svg.dataset.baseHeight = String(size.height);
+      _applySvgScale(svg, 1.0);
+      if (viewport && !viewport.dataset.boundClick) {{
+        viewport.dataset.boundClick = "1";
+        viewport.addEventListener("click", () => openMermaidModal(wrap));
+      }}
+    }});
+  }}
+
+  function zoomInlineMermaid(btn, delta) {{
+    const wrap = btn.closest(".mermaid-wrap");
+    const svg = wrap && wrap.querySelector("svg");
+    if (!svg) return;
+    const cur = parseFloat(svg.dataset.scale || "1");
+    const next = Math.min(2.5, Math.max(0.5, Math.round((cur + delta) * 100) / 100));
+    _applySvgScale(svg, next);
+    const label = wrap.querySelector(".m-zoom-label");
+    if (label) label.textContent = `${{Math.round(next * 100)}}%`;
+  }}
+
+  function fitInlineMermaid(btn) {{
+    const wrap = btn.closest(".mermaid-wrap");
+    const viewport = wrap && wrap.querySelector(".mermaid-viewport");
+    const svg = wrap && wrap.querySelector("svg");
+    if (!viewport || !svg) return;
+    const cur = parseFloat(svg.dataset.scale || "1");
+    const baseW = parseFloat(svg.dataset.baseWidth || "640");
+    const availW = Math.max(240, viewport.clientWidth - 32);
+    const fitScale = Math.min(1.5, Math.max(0.5, Math.round((availW / baseW) * 100) / 100));
+    const next = Math.abs(cur - 1.0) > 0.05 ? 1.0 : fitScale;
+    _applySvgScale(svg, next);
+    const label = wrap.querySelector(".m-zoom-label");
+    if (label) label.textContent = `${{Math.round(next * 100)}}%`;
+  }}
+
+  let _modalScale = 1.0;
+  function _getModalSvg() {{
+    const stage = document.getElementById("mermaidModalStage");
+    return stage ? stage.querySelector("svg") : null;
+  }}
+
+  function _syncModalScale(next) {{
+    const svg = _getModalSvg();
+    if (!svg) return;
+    _modalScale = Math.min(3.0, Math.max(0.5, Math.round(next * 100) / 100));
+    _applySvgScale(svg, _modalScale);
+    const label = document.getElementById("mermaidModalZoomLabel");
+    if (label) label.textContent = `${{Math.round(_modalScale * 100)}}%`;
+  }}
+
+  function openMermaidModal(triggerEl) {{
+    const wrap = triggerEl.closest ? triggerEl.closest(".mermaid-wrap") : triggerEl;
+    const srcSvg = wrap && wrap.querySelector("svg");
+    const modal = document.getElementById("mermaidModal");
+    const stage = document.getElementById("mermaidModalStage");
+    const titleEl = document.getElementById("mermaidModalTitle");
+    const canvas = document.getElementById("mermaidModalCanvas");
+    if (!srcSvg || !modal || !stage) return;
+
+    titleEl.textContent = (wrap.dataset.diagramTitle || "選答決策樹") + " — 決策樹放大檢視";
+    const clone = srcSvg.cloneNode(true);
+    clone.removeAttribute("id");
+    clone.dataset.baseWidth = srcSvg.dataset.baseWidth || String(_measureSvgNaturalSize(srcSvg).width);
+    clone.dataset.baseHeight = srcSvg.dataset.baseHeight || String(_measureSvgNaturalSize(srcSvg).height);
+    stage.innerHTML = "";
+    stage.appendChild(clone);
+    modal.classList.add("open");
+    document.body.style.overflow = "hidden";
+
+    const baseW = parseFloat(clone.dataset.baseWidth);
+    const baseH = parseFloat(clone.dataset.baseHeight);
+    const availW = Math.max(320, canvas.clientWidth - 48);
+    const availH = Math.max(240, canvas.clientHeight - 48);
+    const fitScale = Math.min(availW / baseW, availH / baseH, 2.2);
+    _syncModalScale(Math.max(1.0, Math.round(fitScale * 100) / 100));
+    canvas.scrollTop = 0;
+    canvas.scrollLeft = 0;
+  }}
+
+  function closeMermaidModal() {{
+    const modal = document.getElementById("mermaidModal");
+    if (!modal) return;
+    modal.classList.remove("open");
+    document.body.style.overflow = "";
+  }}
+
+  function zoomModalMermaid(delta) {{
+    _syncModalScale(_modalScale + delta);
+  }}
+
+  function fitModalMermaid() {{
+    const svg = _getModalSvg();
+    const canvas = document.getElementById("mermaidModalCanvas");
+    if (!svg || !canvas) return;
+    const baseW = parseFloat(svg.dataset.baseWidth || "640");
+    const baseH = parseFloat(svg.dataset.baseHeight || "400");
+    const availW = Math.max(320, canvas.clientWidth - 48);
+    const availH = Math.max(240, canvas.clientHeight - 48);
+    _syncModalScale(Math.min(availW / baseW, availH / baseH, 2.5));
+  }}
+
+  function resetModalMermaid() {{
+    _syncModalScale(1.0);
+  }}
+
+  (function bindModalInteractions() {{
+    const modal = document.getElementById("mermaidModal");
+    const canvas = document.getElementById("mermaidModalCanvas");
+    if (!modal || !canvas) return;
+
+    modal.addEventListener("click", (e) => {{
+      if (e.target === modal) closeMermaidModal();
+    }});
+
+    canvas.addEventListener("wheel", (e) => {{
+      if (!modal.classList.contains("open")) return;
+      e.preventDefault();
+      zoomModalMermaid(e.deltaY < 0 ? 0.15 : -0.15);
+    }}, {{ passive: false }});
+
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let startLeft = 0;
+    let startTop = 0;
+    canvas.addEventListener("mousedown", (e) => {{
+      if (e.button !== 0) return;
+      dragging = true;
+      canvas.classList.add("dragging");
+      startX = e.clientX;
+      startY = e.clientY;
+      startLeft = canvas.scrollLeft;
+      startTop = canvas.scrollTop;
+    }});
+    window.addEventListener("mousemove", (e) => {{
+      if (!dragging) return;
+      canvas.scrollLeft = startLeft - (e.clientX - startX);
+      canvas.scrollTop = startTop - (e.clientY - startY);
+    }});
+    window.addEventListener("mouseup", () => {{
+      if (!dragging) return;
+      dragging = false;
+      canvas.classList.remove("dragging");
+    }});
+
+    document.addEventListener("keydown", (e) => {{
+      if (!modal.classList.contains("open")) return;
+      if (e.key === "Escape") closeMermaidModal();
+      else if (e.key === "+" || e.key === "=") zoomModalMermaid(0.2);
+      else if (e.key === "-") zoomModalMermaid(-0.2);
+      else if (e.key === "0") resetModalMermaid();
+    }});
+  }})();
+
   if (window.mermaid) {{
-    window.mermaid.initialize({{ startOnLoad: true, theme: "neutral", securityLevel: "strict" }});
+    window.mermaid.initialize({{
+      startOnLoad: false,
+      theme: "neutral",
+      securityLevel: "strict",
+      flowchart: {{
+        useMaxWidth: false,
+        htmlLabels: true,
+        curve: "basis",
+        nodeSpacing: 42,
+        rankSpacing: 52,
+        padding: 16
+      }},
+      themeVariables: {{
+        fontSize: "17px",
+        fontFamily: '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif'
+      }}
+    }});
+    window.mermaid.run({{ querySelector: ".mermaid" }}).then(initMermaidInteractive);
   }}
 
   const DONE_STORAGE_KEY = {json.dumps(done_storage_key)};
