@@ -190,6 +190,37 @@ pre code {{
     padding: 0;
 }}
 
+/* 數學公式安全排版 */
+.math-block {{
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin: 16px 0;
+    overflow-x: auto;
+    font-family: "Cambria Math", "STIX Two Math", Consolas, Monaco, monospace;
+    font-size: 0.96rem;
+    white-space: pre;
+}}
+
+.math-block code {{
+    background: none;
+    color: var(--text-primary);
+    padding: 0;
+    font-family: inherit;
+    font-size: inherit;
+}}
+
+.math-inline {{
+    background: var(--accent-light);
+    color: var(--text-primary);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: "Cambria Math", "STIX Two Math", Consolas, Monaco, monospace;
+    font-size: 0.92rem;
+}}
+
 /* 搜尋高亮 */
 mark.search-match {{
     background: #fef08a;
@@ -204,7 +235,7 @@ mark.search-match {{
     #main-content {{ margin-left: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; }}
     body {{ background: #fff !important; color: #000 !important; }}
     h1, h2, h3, h4 {{ page-break-after: avoid; }}
-    pre, blockquote {{ page-break-inside: avoid; }}
+    pre, blockquote, .math-block {{ page-break-inside: avoid; }}
 }}
 mark.current {{ background: #fb923c; color: #111; }}
 .table-wrap {{ overflow-x: auto; }}

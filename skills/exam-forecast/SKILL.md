@@ -51,11 +51,11 @@ python "<技能目錄>/scripts/cli.py" init-subject --subject "行政學" --targ
 ```
 - 初始化後，可依實際外溢考試組合微調 `<work-dir>/config/profile.json` 內的 `ingestion.spillover_groups` 與 `exclude_keywords`。
 
-### 1. 取得原始試題 ZIP / PDF
+### 1. 取得原始試題 ZIP / PDF（詳見標準 SOP）
 - 請使用者提供本機考古題 ZIP／PDF 資料夾（勿直接修改原始檔；`ingest` 會複製或解壓至 `--work-dir`）。
-- 若使用者尚未下載（例如使用 `exam-crawler`），提醒以下實戰關鍵：
+- 若使用者尚未下載，或需確認目標考科的同年度外溢考試清單與下載參數，**務必先讀取 [download_and_spillover_sop.md](references/download_and_spillover_sop.md)**，依其中規範於 [`exam-crawler`](https://exam-crawler-fpzztbmsmk5szzqla3w5p4.streamlit.app/) 分兩批下載（`batch_a_<目標>_<起迄年>.zip` ＋ `batch_b_spillover_<最新年>.zip`）、選擇「模式 C（平鋪）」＋「試題與測驗／更正答案」，落地至 `<work-dir>/raw/` 後完成 `zipfile.testzip()` 檢查並對齊 `config/profile.json` 的 `spillover_groups`：
   - **地方特考**：考選部官方名稱為「特種考試地方政府公務人員考試」，搜尋關鍵字請用 `地方` 而非「地方特考」。
-  - **同年度外溢池**：依考科與等別設定於 `profile.json`（例如四等行政法可用身障四等、普考、司特四等法警／執行員、原民四等；高考三級《行政學》可納地特三等、普考、退除役／原民／身障三等）。
+  - **同年度外溢池**：依考科與等別設定於 `profile.json`（例如四等行政法可用身障四等、普考、司特四等法警／執行員［排除書記官申論］、原民四等；四等行政學可納身障四等、普考、原民四等、退除役四等、外交四等；高考三級可納地特三等、身障／原民／退除役三等）。
 
 ### 2. 盤點與文字擷取（`ingest`）
 ```powershell

@@ -1,7 +1,8 @@
 """Escaped Markdown subset for learning notes; raw HTML is always literal text.
 
-Supports headings, fenced code, nested lists (2+ spaces), pipe tables,
-quotes, paragraphs, emphasis, inline code and safe links. Not CommonMark.
+Supports headings, fenced code, display/inline math ($$...$$, $...$),
+nested lists (2+ spaces), pipe tables, quotes, paragraphs, emphasis,
+inline code and safe links. Not CommonMark.
 """
 import html
 import re
@@ -9,22 +10,30 @@ from urllib.parse import urlsplit
 
 
 def inline(text):
-    pattern = r'(`+)(.+?)\1|\[([^\]]+)\]\(([^\s)]+)\)|\*\*(.+?)\*\*|\*([^*]+)\*'
+    pattern = (
+        r'(`+)(.+?)\1'
+        r'|(?<!\\|\$)\$(?!\$|\s|[0-9]+(?:[.,][0-9]+)*\s*(?:[^a-zA-Z0-9+\-*/=<>^_\\(),.$| \t]|$))((?:[^$\\`]|\\.)+?)(?<!\s|\$)\$(?!\$|\d)'
+        r'|\[([^\]]+)\]\(([^\s)]+)\)'
+        r'|\*\*(.+?)\*\*'
+        r'|\*([^*]+)\*'
+    )
     result, end = [], 0
     for m in re.finditer(pattern, text):
         result.append(html.escape(text[end:m.start()]))
         if m.group(1):
             result.append('<code>' + html.escape(m.group(2)) + '</code>')
         elif m.group(3) is not None:
-            label, url = m.group(3), m.group(4)
+            result.append('<span class="math-inline">' + html.escape(m.group(3)) + '</span>')
+        elif m.group(4) is not None:
+            label, url = m.group(4), m.group(5)
             scheme = urlsplit(url).scheme.lower()
             if scheme in ('', 'https', 'http', 'mailto') and not url.startswith(('//', '\\')):
                 result.append('<a href="' + html.escape(url, quote=True) + '">' + html.escape(label) + '</a>')
             else:
                 result.append(html.escape(m.group(0)))
         else:
-            tag = 'strong' if m.group(5) is not None else 'em'
-            result.append(f'<{tag}>' + html.escape(m.group(5) or m.group(6)) + f'</{tag}>')
+            tag = 'strong' if m.group(6) is not None else 'em'
+            result.append(f'<{tag}>' + html.escape(m.group(6) or m.group(7)) + f'</{tag}>')
         end = m.end()
     result.append(html.escape(text[end:]))
     return ''.join(result)
@@ -56,6 +65,21 @@ def render(markdown):
                     i += 1
                 i += 1
                 out.append('<pre><code>' + html.escape('\n'.join(code)) + '</code></pre>')
+                continue
+            single_math = re.match(r'^\s*\$\$(.+?)\$\$\s*$', line)
+            if single_math and single_math.group(1).strip():
+                out.append('<div class="math-block"><code>' + html.escape(single_math.group(1).strip()) + '</code></div>')
+                i += 1
+                continue
+            if re.match(r'^\s*\$\$\s*$', line):
+                math_lines = []
+                i += 1
+                while i < len(lines) and not re.match(r'^\s*\$\$\s*$', lines[i]):
+                    math_lines.append(lines[i])
+                    i += 1
+                if i < len(lines):
+                    i += 1
+                out.append('<div class="math-block"><code>' + html.escape('\n'.join(math_lines)) + '</code></div>')
                 continue
             heading = re.match(r'^(#{1,6})\s+(.+)$', line)
             if heading:
@@ -122,7 +146,7 @@ def render(markdown):
             paragraph = [line]
             i += 1
             while i < len(lines) and lines[i].strip():
-                if re.match(r'^(#{1,6}\s|\s*```|\s*~~~|>|\s*[-+*]\s|\s*\d+[.)]\s)', lines[i]):
+                if re.match(r'^(#{1,6}\s|\s*```|\s*~~~|\s*\$\$|>|\s*[-+*]\s|\s*\d+[.)]\s)', lines[i]):
                     break
                 if i + 1 < len(lines) and '|' in lines[i] and all(re.fullmatch(r':?-{3,}:?', c) for c in cells(lines[i + 1])):
                     break
