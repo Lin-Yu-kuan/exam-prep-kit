@@ -18,18 +18,35 @@
 
 ## 安裝方式（Antigravity）
 
-1. 取得整個 `exam-prep-kit` 資料夾。
-2. 將資料夾放到本機 Antigravity 的全域插件目錄：
+### 方式一：一鍵自動安裝／更新（推薦，免裝 Git）
+
+腳本會自動下載最新版套件、安裝至 Antigravity 全域插件目錄，並協助檢查選擇題 PDF 解析所需的 `pypdf` 環境。日後想更新只要再貼一次同一行指令即可，個人設定不會被洗掉。
+
+* **Windows（PowerShell）**：按下鍵盤 `Win` 鍵搜尋並打開 **PowerShell**，貼上以下指令按 `Enter`：
+  ```powershell
+  irm https://raw.githubusercontent.com/Lin-Yu-kuan/exam-prep-kit/main/install.ps1 | iex
+  ```
+* **macOS / Linux（終端機 Terminal）**：打開終端機貼上以下指令按 `Enter`：
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/Lin-Yu-kuan/exam-prep-kit/main/install.sh | bash
+  ```
+
+### 方式二：手動下載安裝
+
+1. 點擊 GitHub 頁面右上角 **Code → Download ZIP**（或取得整個 `exam-prep-kit` 資料夾）並解壓縮。
+2. 將資料夾放到本機 Antigravity 的全域插件目錄（並確認資料夾名稱為 `exam-prep-kit`）：
    * **Windows**：`C:\Users\<你的使用者名稱>\.gemini\config\plugins\exam-prep-kit\`
    * **macOS / Linux**：`~/.gemini/config/plugins/exam-prep-kit/`
-3. **無需重啟**：Antigravity 會自動偵測載入。你也可以隨時到 **Customizations** 頁面一鍵開啟或關閉本插件。
 
+> **免重啟即刻啟用**：放入或一鍵安裝完成後，Antigravity 會自動偵測載入。你也可以隨時到 **Customizations** 頁面一鍵開啟或關閉本插件。  
 > **個人設定保存位置**：使用 `exam-onboarding` 建立的個人備考檔案會存在插件外部的 `~/.gemini/exam-prep-profile.md`。日後覆蓋更新本插件時，你的考科清單與個人偏好不會被洗掉。
 
 ---
 
-## 推薦備考工作流（設定 → 猜題定位 → 輸入 → 輸出閉環）
+## 推薦備考工作流（抓題 → 設定 → 猜題定位 → 輸入 → 輸出閉環）
 
+0. **（選用）一鍵打包歷屆考古題 ZIP**
+   * 若懶得在考選部官網逐年手動點選下載，可先使用免費網頁工具「[國考考古題一鍵打包下載器](https://exam-crawler-fpzztbmsmk5szzqla3w5p4.streamlit.app/)」快速打包目標考科與同年同級跨考試卷。
 1. **先完成個人化初始化（`/exam-onboarding`，首次使用或換階段時）**
    * 輸入「幫我設定我的個人備考檔案」，告訴 AI 你的考試類別與準備科目，系統會建立 `exam-profile` 並產出各科權威資料來源與答題方向清單。
 2. **用考古題定位高價值戰區（`/exam-forecast`，針對選擇題考科）**

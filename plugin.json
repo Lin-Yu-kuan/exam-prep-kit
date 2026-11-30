@@ -10,9 +10,9 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Lin-Yu-kuan/mySkill"
+    "url": "https://github.com/Lin-Yu-kuan/exam-prep-kit"
   },
-  "homepage": "https://github.com/Lin-Yu-kuan/mySkill",
+  "homepage": "https://github.com/Lin-Yu-kuan/exam-prep-kit",
   "suggestedPrompts": [
     "幫我設定我的個人備考檔案，規劃考科方向與資料來源",
     "幫我分析這批行政法概要歷屆選擇題，做歷史盲測並預測今年高機率考點",
