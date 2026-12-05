@@ -36,6 +36,7 @@ repository: https://github.com/Lin-Yu-kuan/mySkill
    - **單篇長文**（60～80 分，約 800～1200 字）→ 走 **Part B 長文軌道**。
    - **雙題組**（短文 20～30 分約 350～400 字 ＋ 長文 50～60 分，或雙篇 50 分）→ 分別走 **Part A 短文軌道** 與 **Part B 長文軌道**，並立即啟動**雙題防撞素材檢查**。
    - **是否含閱讀引導材料**：若有故事、實驗或引文，優先選用「引導材料扣合」破題法，不可直接硬套無關名言。
+   - 若使用者詢問**作答時間分配、配分比重或試卷行數頁數換算**，讀取 `references/exam-intel.md`。
 2. **母題對應**：讀取 `references/theme-taxonomy.md`，將題目對應至 **7 大核心母題** 之一（必要時跨 2 個母題）。
 3. **輸出審題脈絡**：先列出「題型軌道、對應母題、核心立場、預計字數配比與選用版型」，再視使用者需求決定只給大綱還是產出完整示範。
 
@@ -45,7 +46,8 @@ repository: https://github.com/Lin-Yu-kuan/mySkill
 - **組裝規則**：
   1. **短文（350～400 字）**：必須結論先行（第 1 句即破題），使用 `material-bank.md` 的**「短文濃縮版（35～45 字）」**，並檢查是否符合題幹限定條件（如列舉項數、舉實例要求）。
   2. **長文（800～1200 字）**：選用 `B-M1（三層遞進：個人→組織→公共）` 或 `B-M2（正反合辯證）`，搭配**「長文展開版（120～150 字）」**。
-  3. **雙題防撞互斥**：同一份試卷兩題不得使用相同案例編號（如 M01～M12）或相同破題手法。
+  3. **個人經驗優先調度**：當題幹要求「結合自身經歷或見聞體悟」時，優先從 `material-bank.md` 的 **`P01`～`P06` 個人經驗萬用模板**挑選骨架，並提醒使用者可將文中 `【...】` 插槽替換為自己的真實小事。
+  4. **雙題防撞互斥**：同一份試卷兩題不得使用相同案例編號（如 M01～M18、P01～P06）或相同破題手法。
 
 ### 三、練習稿批改與升級
 當使用者貼上自己寫的作文草稿或練習文時：
@@ -53,8 +55,8 @@ repository: https://github.com/Lin-Yu-kuan/mySkill
 2. **結構與語氣修正**：指出短文是否犯了「慢熱開頭」毛病，或長文是否缺乏公共／制度視角。
 3. **素材與句型替換建議**：直接從 `references/material-bank.md` 與 `references/structure-templates.md` 指定可替換的段落金句或案例（例如：「第二段舉例較空泛，建議直接換成素材庫 `M05 司城子罕辭玉` 或 `M01 張忠謀誠信原則`」），並提供修訂後段落。
 
-### 四、新年度題庫增量更新與 HTML 趨勢編譯
-當使用者提供新年度考題（如 116 年 PDF 資料夾或 Zip）或要求查看最新趨勢／重建網頁時，執行 `scripts/update_trends.py`：
+### 四、新年度題庫增量更新與攻略手冊編譯
+當使用者提供新年度考題（如 116 年 PDF 資料夾或 Zip）或要求查看最新趨勢／重建網頁與完全攻略手冊時，執行 `scripts/update_trends.py`（會同步更新 `references/trend-report.md`、`assets/essay_trends_dashboard.html`、`assets/guokao_essay_handbook.html` 與 `assets/guokao_essay_handbook.md`）：
 - **匯入新考題並自動重建報告與網頁**：
   ```bash
   python "<目前 SKILL.md 所在目錄>/scripts/update_trends.py" --ingest "<zip_or_folder_path>"
@@ -71,3 +73,12 @@ repository: https://github.com/Lin-Yu-kuan/mySkill
 
 ### 五、個人私房素材與範文擴充
 - 使用者提供新的好案例、名言或高分範文時，依既有統一格式（適用母題標籤、短文濃縮版、長文展開版、反面切入角度）追加寫入 `references/material-bank.md` 或 `references/model-essays.md`。
+
+---
+
+## 回合收尾詢問：是否更新完全攻略手冊
+
+> [!TIP]
+> 每次使用者丟入新的國文作文考題（包含審題拆解、範文組裝、練習稿批改或新年度試題匯入）並完成該回合任務後，**在回覆結尾主動詢問一次**：
+> 「請問需要順便為您重新產生／更新最新版的《國考國文作文完全攻略手冊》（含互動式 HTML、一鍵 PDF 與 Notion `.md` 匯出）嗎？」
+> 若使用者回答需要，即執行 `scripts/update_trends.py --build`（若有新考題則用 `--ingest`）並提供檔案連結。

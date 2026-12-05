@@ -24,6 +24,11 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = SKILL_DIR / "data" / "essays_db.json"
 DEFAULT_MD_PATH = SKILL_DIR / "references" / "trend-report.md"
 DEFAULT_HTML_PATH = SKILL_DIR / "assets" / "essay_trends_dashboard.html"
+DEFAULT_HANDBOOK_HTML = SKILL_DIR / "assets" / "guokao_essay_handbook.html"
+DEFAULT_HANDBOOK_MD = SKILL_DIR / "assets" / "guokao_essay_handbook.md"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from handbook_builder import build_handbook_html, build_notion_toggle_markdown
 
 THEME_ORDER = [
     "逆境韌性與自我修養",
@@ -874,9 +879,18 @@ def build_outputs(window_years: int, out_html: Path | None = None) -> None:
     html_target.parent.mkdir(parents=True, exist_ok=True)
     html_target.write_text(build_html(qs, window_years), encoding="utf-8")
 
+    DEFAULT_HANDBOOK_HTML.parent.mkdir(parents=True, exist_ok=True)
+    DEFAULT_HANDBOOK_HTML.write_text(
+        build_handbook_html(SKILL_DIR, qs, window_years, THEME_ORDER, FORMAT_ORDER, THEME_TIPS),
+        encoding="utf-8",
+    )
+    DEFAULT_HANDBOOK_MD.write_text(build_notion_toggle_markdown(SKILL_DIR), encoding="utf-8")
+
     print(f"[Build] Total DB: {len(qs)} questions | Window: {window_years} yrs")
-    print(f"  -> Markdown: {DEFAULT_MD_PATH}")
-    print(f"  -> HTML    : {html_target}")
+    print(f"  -> Markdown     : {DEFAULT_MD_PATH}")
+    print(f"  -> Dashboard    : {html_target}")
+    print(f"  -> Handbook HTML: {DEFAULT_HANDBOOK_HTML}")
+    print(f"  -> Handbook MD  : {DEFAULT_HANDBOOK_MD}")
 
 
 def main() -> None:
