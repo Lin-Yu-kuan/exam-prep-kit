@@ -1,6 +1,6 @@
 # 國考備考實戰套件（exam-prep-kit）
 
-專為 **Antigravity** 打造的考生端備考插件，將「個人化備考設定」、「選擇題拆題與考點預測」、「選擇題考點自適應解題卡」、「系統化輸入（知識地圖主題學習法）」與「考場標準輸出（申論題實戰解題）」整合成單一開關。平時工作或寫程式時可以一鍵關閉，專心備考時一鍵開啟。
+專為 **Antigravity** 打造的考生端備考插件，將「個人化備考設定」、「選擇題拆題與考點預測」、「選擇題考點自適應解題卡」、「系統化輸入（知識地圖主題學習法）」、「考場標準輸出（申論題實戰解題）」與「國文作文雙軌實戰教練與動態趨勢儀表板」整合成單一開關。平時工作或寫程式時可以一鍵關閉，專心備考時一鍵開啟。
 
 ---
 
@@ -13,6 +13,7 @@
 | **`mcq-playbook`** | **實戰端：選擇題解題決策卡** | 讀取 `exam-forecast` 產出，依考點體質分流為「決策樹／對照矩陣／新法紅燈卡」，歸納歷屆錯誤選項誘答陷阱、執行真題 Dry-Run 回測驗證，並編譯為可自測的離線 HTML 手冊。 |
 | **`knowledge-map-learning`** | **輸入端：觀念建構** | 以由上而下（Top-Down）視角建立知識脈絡骨架、四層認識論深度講義、逐回合即時筆記落盤（防止長對話失憶），並可一鍵編譯成離線 HTML 互動手冊。 |
 | **`essay-solver`** | **輸出端：申論實戰** | 協助臺灣國家考試、國營事業與專技申論題解題，提供考科判讀、標準四板塊輸出（國考擬答、解題架構與關鍵理由、引述與參考出處、常見失分提醒）與既有答案修訂。 |
+| **`chinese-essay-coach`** | **共同科目：國文作文雙軌教練** | 專攻 112 新制短文＋長文雙軌組裝、Part C 雙題防撞檢核、18 則一魚多吃素材與 6 則個人插槽模板、練習稿批改，並內建收錄 107–115 年 319 題的離線互動式《[國考國文作文完全攻略手冊](skills/chinese-essay-coach/README.md)》。 |
 
 ---
 
@@ -58,6 +59,8 @@
    * 跟著大綱逐節點推進、用課後思考題檢核理解；最後輸入 `匯出`，產出可搜尋、可列印 PDF 的 HTML 互動手冊。
 5. **最後練習考場輸出（`/essay-solver`）**
    * 貼上歷屆申論題，AI 會自動對齊你的考科背景產出標準擬答與失分提醒；自己寫完練習題後，也可以直接貼上草稿請 AI 逐段批改與修訂。
+6. **共同科目國文作文快速穩拿高分（`/chinese-essay-coach`）**
+   * 面對 112 新制廢公文後的「短文＋長文」雙題組，可直接請 AI 依雙軌架構拆題組裝或批改練習稿；也能直接打開離線互動式 [`guokao_essay_handbook.html`](skills/chinese-essay-coach/assets/guokao_essay_handbook.html) 速查時間配比、近 7 年命題趨勢與一魚多吃素材庫，考前 10 分鐘一頁定心。
 
 ---
 
@@ -101,6 +104,15 @@
 | 加上 `只列架構` | 先快速確認解題脈絡與層次，不展開全文 |
 | 貼上自己寫的草稿 | 針對既有答案進行修訂，保留正確論點並指出修正理由 |
 
+### 國文作文教練（`chinese-essay-coach`）
+| 用法 / CLI 命令 | 作用 |
+| :--- | :--- |
+| 貼上國文作文題目 | 自動判斷單篇長文或雙題組，對應 7 大母題並組裝雙軌結構＋雙題防撞檢核 |
+| 貼上作文練習草稿 | 診斷切題度與慢熱開頭問題，並指定 `material-bank.md` 可替換段落案例 |
+| `python skills/chinese-essay-coach/scripts/update_trends.py --build [--window 7]` | 重新編譯《國考國文作文完全攻略手冊》（HTML／MD）與近 7 年趨勢報告 |
+| `python skills/chinese-essay-coach/scripts/update_trends.py --ingest <路徑>` | 匯入新年度考題 ZIP／PDF 資料夾並自動更新攻略手冊與題庫 |
+| `python skills/chinese-essay-coach/scripts/update_trends.py --diff 115 114` | 比對兩個年度的國文作文母題與體裁佔比增減變化 |
+
 ---
 
 ## 環境說明
@@ -108,4 +120,5 @@
 * **HTML 手冊匯出免裝套件**：`knowledge-map-learning` 內建的編譯腳本僅使用 Python 標準函式庫，不需要安裝任何第三方套件。
 * **無 Python 環境也能用（知識地圖）**：若電腦未安裝 Python 或執行權限受限，知識地圖技能會自動降級由 AI 直接產出相同的互動式 HTML 手冊，不會報錯中斷。
 * **選擇題 PDF 解析（`exam-forecast`）**：使用內建 PDF 解析需要 `pypdf>=6,<7`（`pip install pypdf`）；若本機同時裝有 `analyze-exam-subject` 技能，`exam-forecast` 會優先以唯讀子行程呼叫，未安裝時亦會自動降級使用 `pypdf` 獨立運作。
+* **國文作文攻略手冊（`chinese-essay-coach`）**：[`guokao_essay_handbook.html`](skills/chinese-essay-coach/assets/guokao_essay_handbook.html) 為純單頁靜態 HTML，免安裝任何環境即可離線瀏覽與匯出 PDF／Notion；僅在使用 `--ingest` 匯入新年度 PDF 試題時需要 `pypdf`。
 * **考生資料外部隔離**：`exam-forecast` 產生的題庫檔案、快取與報告預設保存於 `~/.gemini/exam-forecast-runs/`（或自訂 `--work-dir`），與 `exam-prep-profile.md` 皆獨立於插件目錄之外。
