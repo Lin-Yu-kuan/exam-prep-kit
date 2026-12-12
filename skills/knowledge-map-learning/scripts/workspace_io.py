@@ -270,6 +270,21 @@ def match_topic_in_plan(plan_file: Path, query: str) -> dict | None:
     }
 
 
+def _summarize_plan_topics(plan_state: dict) -> list[dict]:
+    return [
+        {
+            "id": t.get("id"),
+            "title": t.get("title"),
+            "status": t.get("status"),
+            "progress": t.get("progress"),
+            "current_node": t.get("current_node"),
+            "html_file": t.get("html_file"),
+            "units": t.get("units", []),
+        }
+        for t in plan_state.get("topics", [])
+    ]
+
+
 def _build_plan_hit(plan_root: Path, plan_state: dict, topic_entry: dict, match_type: str, matched_unit: dict | None) -> dict:
     folder = topic_entry.get("folder", "")
     topic_dir = (plan_root / folder).resolve() if folder else plan_root
@@ -291,6 +306,7 @@ def _build_plan_hit(plan_root: Path, plan_state: dict, topic_entry: dict, match_
         "topic_entry": topic_entry,
         "topic_dir": str(topic_dir),
         "existing_note": existing_note,
+        "plan_topics": _summarize_plan_topics(plan_state),
     }
 
 
@@ -709,17 +725,7 @@ def cmd_sync_plan(args: argparse.Namespace) -> dict:
         "plan_root": str(plan_root),
         "plan_file": str(plan_file),
         "plan_title": pstate.get("plan_title", ""),
-        "topics": [
-            {
-                "id": t.get("id"),
-                "title": t.get("title"),
-                "status": t.get("status"),
-                "progress": t.get("progress"),
-                "current_node": t.get("current_node"),
-                "html_file": t.get("html_file"),
-            }
-            for t in pstate.get("topics", [])
-        ],
+        "topics": _summarize_plan_topics(pstate),
     }
 
 

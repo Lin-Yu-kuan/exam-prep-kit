@@ -107,6 +107,8 @@ class WorkspaceIOTests(unittest.TestCase):
         self.assertEqual(hit["mode"], "plan_hit")
         self.assertEqual(hit["match_type"], "unit")
         self.assertEqual(hit["topic_entry"]["id"], "T02")
+        self.assertEqual(len(hit["plan_topics"]), 2)
+        self.assertEqual(hit["plan_topics"][0]["units"], ["NetBIOS 與 SMB", "內網分段"])
 
         # Initialize note for T02 (folder created lazily now)
         note_spec = {
@@ -196,6 +198,7 @@ class WorkspaceIOTests(unittest.TestCase):
         t02 = next(t for t in sync_res["topics"] if t["id"] == "T02")
         self.assertEqual(t02["status"], "已完成")
         self.assertEqual(t02["html_file"], html_path.name)
+        self.assertEqual(t02["units"], ["Kerberos 認證"])
 
     def test_no_silent_overwrite_on_collision(self):
         note_spec = {"nodes": [{"id": "M1-1", "title": "A", "value": "B", "status": "進行中"}]}
