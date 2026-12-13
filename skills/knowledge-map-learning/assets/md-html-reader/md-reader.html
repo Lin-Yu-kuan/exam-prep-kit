@@ -1,0 +1,1980 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Markdown 高可讀性閱讀器</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%232563EB'/%3E%3Cstop offset='100%25' stop-color='%231E40AF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='url(%23g)'/%3E%3Cpath d='M14 10h24l12 12v32H14z' fill='%23FFFFFF'/%3E%3Cpath d='M38 10v12h12z' fill='%23BFDBFE'/%3E%3Crect x='20' y='20' width='14' height='3.2' rx='1.6' fill='%2393C5FD'/%3E%3Crect x='20' y='27' width='22' height='3.2' rx='1.6' fill='%2393C5FD'/%3E%3Ctext x='32' y='48' text-anchor='middle' font-family='Segoe UI,Arial,sans-serif' font-weight='800' font-size='16' fill='%231E40AF'%3EMD%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-muted: #F1F5F9;
+      --surface-hover: #EFF6FF;
+      --text: #1E293B;
+      --text-secondary: #475569;
+      --text-muted: #64748B;
+      --accent: #2563EB;
+      --accent-soft: #DBEAFE;
+      --accent-text: #1D4ED8;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --code-bg: #0F172A;
+      --code-text: #E2E8F0;
+      --inline-code-bg: #F1F5F9;
+      --inline-code-text: #BE185D;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.06);
+      --mark-bg: #FEF08A;
+      --mark-active: #F59E0B;
+      --badge-done-bg: #DCFCE7;
+      --badge-done-text: #166534;
+      --badge-prog-bg: #FEF3C7;
+      --badge-prog-text: #92400E;
+      --badge-todo-bg: #F1F5F9;
+      --badge-todo-text: #475569;
+      --badge-fail-bg: #FEE2E2;
+      --badge-fail-text: #991B1B;
+      --font-sans: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "Cascadia Mono", "Consolas", "JetBrains Mono", "Courier New", monospace;
+      --base-size: 16px;
+      --sidebar-width: 290px;
+      --topbar-height: 56px;
+      --transition: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    [data-theme="dark"] {
+      --bg: #0B1120;
+      --surface: #111827;
+      --surface-muted: #1E293B;
+      --surface-hover: #1E3A5F;
+      --text: #E2E8F0;
+      --text-secondary: #CBD5E1;
+      --text-muted: #94A3B8;
+      --accent: #60A5FA;
+      --accent-soft: #1E3A8A;
+      --accent-text: #93C5FD;
+      --border: #1F2937;
+      --border-strong: #334155;
+      --code-bg: #020617;
+      --code-text: #E2E8F0;
+      --inline-code-bg: #1E293B;
+      --inline-code-text: #F472B6;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.4);
+      --mark-bg: #854D0E;
+      --mark-active: #D97706;
+      --badge-done-bg: #14532D;
+      --badge-done-text: #86EFAC;
+      --badge-prog-bg: #78350F;
+      --badge-prog-text: #FDE68A;
+      --badge-todo-bg: #1E293B;
+      --badge-todo-text: #94A3B8;
+      --badge-fail-bg: #7F1D1D;
+      --badge-fail-text: #FCA5A5;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: var(--base-size);
+      line-height: 1.75;
+      color: var(--text);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Topbar */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--topbar-height);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 16px;
+      z-index: 40;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .doc-title-pill {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 260px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 0.84rem;
+      font-weight: 600;
+      transition: background var(--transition), border-color var(--transition), color var(--transition);
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: var(--surface-muted);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .btn.primary:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .btn-icon {
+      width: 34px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    .btn svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0 8px;
+      height: 34px;
+      gap: 6px;
+    }
+
+    .search-box input {
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 0.84rem;
+      width: 150px;
+      outline: none;
+    }
+
+    .search-count {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      min-width: 38px;
+      text-align: center;
+    }
+
+    .font-size-group {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      height: 34px;
+    }
+
+    .font-size-group button {
+      border: none;
+      background: var(--surface);
+      color: var(--text-secondary);
+      height: 100%;
+      padding: 0 9px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .font-size-group button:hover {
+      background: var(--surface-muted);
+      color: var(--text);
+    }
+
+    .font-size-group span {
+      padding: 0 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      background: var(--surface-muted);
+      height: 100%;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    /* Layout */
+    .layout {
+      display: flex;
+      padding-top: var(--topbar-height);
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: fixed;
+      top: var(--topbar-height);
+      left: 0;
+      bottom: 0;
+      width: var(--sidebar-width);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 30;
+      transition: transform var(--transition);
+    }
+
+    body.sidebar-collapsed .sidebar {
+      transform: translateX(-100%);
+    }
+
+    .sidebar-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      padding: 6px;
+      gap: 4px;
+      background: var(--surface-muted);
+    }
+
+    .sidebar-tab {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      transition: background var(--transition), color var(--transition);
+    }
+
+    .sidebar-tab.active {
+      background: var(--surface);
+      color: var(--accent-text);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .sidebar-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 10px 24px;
+    }
+
+    .toc-filter {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px 8px;
+      margin-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .toc-list, .file-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .toc-item a {
+      display: block;
+      padding: 5px 8px;
+      border-radius: 6px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.85rem;
+      line-height: 1.4;
+      border-left: 2px solid transparent;
+      transition: background var(--transition), color var(--transition);
+      word-break: break-word;
+    }
+
+    .toc-item a:hover {
+      background: var(--surface-muted);
+      color: var(--text);
+    }
+
+    .toc-item a.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border-left-color: var(--accent);
+      font-weight: 700;
+    }
+
+    .toc-lvl-1 a { font-weight: 700; color: var(--text); }
+    .toc-lvl-2 a { padding-left: 14px; font-weight: 600; }
+    .toc-lvl-3 a { padding-left: 22px; }
+    .toc-lvl-4 a { padding-left: 32px; font-size: 0.8rem; color: var(--text-muted); }
+
+    .file-item button {
+      width: 100%;
+      text-align: left;
+      border: none;
+      background: transparent;
+      padding: 7px 10px;
+      border-radius: 6px;
+      color: var(--text-secondary);
+      font-size: 0.84rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      word-break: break-word;
+    }
+
+    .file-item button:hover {
+      background: var(--surface-muted);
+      color: var(--text);
+    }
+
+    .file-item button.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-weight: 700;
+    }
+
+    /* Main Content */
+    .main {
+      flex: 1;
+      margin-left: var(--sidebar-width);
+      padding: 28px 32px 72px;
+      transition: margin-left var(--transition);
+      min-width: 0;
+    }
+
+    body.sidebar-collapsed .main {
+      margin-left: 0;
+    }
+
+    .reader-card {
+      max-width: 960px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 40px 48px;
+      box-shadow: var(--shadow-md);
+    }
+
+    /* Dropzone */
+    .dropzone {
+      border: 2px dashed var(--border-strong);
+      border-radius: 14px;
+      padding: 56px 28px;
+      text-align: center;
+      background: var(--surface-muted);
+      transition: border-color var(--transition), background var(--transition);
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .dropzone h2 {
+      margin: 12px 0 8px;
+      font-size: 1.35rem;
+      color: var(--text);
+    }
+
+    .dropzone p {
+      margin: 0 0 20px;
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+    }
+
+    .dropzone-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .drop-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(37, 99, 235, 0.14);
+      backdrop-filter: blur(2px);
+      border: 3px dashed var(--accent);
+      z-index: 90;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--accent-text);
+      pointer-events: none;
+    }
+
+    body.is-dragging .drop-overlay {
+      display: flex;
+    }
+
+    /* Markdown Typography */
+    .md-body {
+      font-size: var(--base-size);
+      color: var(--text);
+      word-wrap: break-word;
+    }
+
+    .md-body > *:first-child {
+      margin-top: 0;
+    }
+
+    .md-body h1,
+    .md-body h2,
+    .md-body h3,
+    .md-body h4,
+    .md-body h5,
+    .md-body h6 {
+      font-family: var(--font-sans);
+      font-weight: 800;
+      line-height: 1.35;
+      color: var(--text);
+      scroll-margin-top: calc(var(--topbar-height) + 18px);
+      letter-spacing: -0.01em;
+    }
+
+    .md-body h1 {
+      font-size: 2em;
+      padding-bottom: 0.35em;
+      border-bottom: 3px solid var(--accent);
+      margin: 0 0 1em;
+    }
+
+    .md-body h2 {
+      font-size: 1.5em;
+      margin: 1.8em 0 0.75em;
+      padding: 6px 0 6px 14px;
+      border-left: 5px solid var(--accent);
+      background: linear-gradient(90deg, var(--surface-muted) 0%, transparent 100%);
+      border-radius: 0 6px 6px 0;
+    }
+
+    .md-body h3 {
+      font-size: 1.24em;
+      margin: 1.5em 0 0.6em;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+      color: var(--accent-text);
+    }
+
+    .md-body h4 {
+      font-size: 1.06em;
+      margin: 1.25em 0 0.45em;
+      color: var(--text);
+      display: inline-block;
+      background: var(--surface-muted);
+      padding: 2px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .md-body h5, .md-body h6 {
+      font-size: 1em;
+      margin: 1em 0 0.4em;
+      color: var(--text-secondary);
+    }
+
+    .md-body p {
+      margin: 0.75em 0;
+    }
+
+    .md-body strong {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .md-body a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .md-body hr {
+      border: none;
+      border-top: 1px solid var(--border-strong);
+      margin: 2em 0;
+    }
+
+    .md-body ul, .md-body ol {
+      margin: 0.6em 0 0.9em;
+      padding-left: 1.65em;
+    }
+
+    .md-body li {
+      margin: 0.32em 0;
+    }
+
+    .md-body li > ul, .md-body li > ol {
+      margin: 0.25em 0 0.35em;
+    }
+
+    .md-body input[type="checkbox"] {
+      margin-right: 6px;
+      accent-color: var(--accent);
+      transform: scale(1.1);
+    }
+
+    /* Inline code */
+    .md-body code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--inline-code-bg);
+      color: var(--inline-code-text);
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+
+    /* Tables - Core Focus */
+    .table-wrap {
+      margin: 1.2em 0 1.5em;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow-x: auto;
+      background: var(--surface);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .md-body table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92em;
+      line-height: 1.55;
+      min-width: 520px;
+    }
+
+    .md-body thead th {
+      background: var(--surface-muted);
+      color: var(--text);
+      font-weight: 800;
+      padding: 11px 14px;
+      border-bottom: 2px solid var(--border-strong);
+      border-right: 1px solid var(--border);
+      white-space: nowrap;
+      text-align: left;
+    }
+
+    .md-body thead th:last-child,
+    .md-body tbody td:last-child {
+      border-right: none;
+    }
+
+    .md-body tbody td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    .md-body tbody tr:nth-child(even) {
+      background: rgba(148, 163, 184, 0.06);
+    }
+
+    .md-body tbody tr:hover {
+      background: var(--surface-hover);
+    }
+
+    .md-body tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Status Badges inside tables */
+    .status-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.82em;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .status-done { background: var(--badge-done-bg); color: var(--badge-done-text); }
+    .status-prog { background: var(--badge-prog-bg); color: var(--badge-prog-text); }
+    .status-todo { background: var(--badge-todo-bg); color: var(--badge-todo-text); }
+    .status-fail { background: var(--badge-fail-bg); color: var(--badge-fail-text); }
+
+    /* Code Blocks */
+    .code-block {
+      margin: 1.1em 0 1.4em;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: var(--code-bg);
+    }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      color: #94A3B8;
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+    }
+
+    .code-copy {
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: transparent;
+      color: #CBD5E1;
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-size: 0.75rem;
+    }
+
+    .code-copy:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+    }
+
+    .code-block pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      line-height: 1.55;
+      color: var(--code-text);
+      tab-size: 4;
+    }
+
+    .code-block pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      border: none;
+      font-size: inherit;
+    }
+
+    .tok-kw { color: #93C5FD; font-weight: 600; }
+    .tok-str { color: #86EFAC; }
+    .tok-cmt { color: #64748B; font-style: italic; }
+    .tok-num { color: #FDBA74; }
+
+    /* Offline Math Rendering */
+    .math-block {
+      margin: 1.1em 0 1.4em;
+      padding: 14px 18px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      text-align: center;
+      overflow-x: auto;
+      font-family: "Cambria Math", "STIX Two Math", "Times New Roman", Georgia, serif;
+      font-size: 1.15em;
+      line-height: 1.6;
+      color: var(--text);
+    }
+
+    .math-inline {
+      font-family: "Cambria Math", "STIX Two Math", "Times New Roman", Georgia, serif;
+      font-size: 1.05em;
+      padding: 0 2px;
+      color: var(--text);
+    }
+
+    .math-var {
+      font-style: italic;
+    }
+
+    .math-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 3px;
+      font-size: 0.9em;
+      line-height: 1.2;
+    }
+
+    .math-frac-num {
+      padding: 0 4px 2px;
+      border-bottom: 1px solid currentColor;
+    }
+
+    .math-frac-den {
+      padding: 2px 4px 0;
+    }
+
+    .math-sqrt {
+      display: inline-flex;
+      align-items: baseline;
+      margin: 0 2px;
+    }
+
+    .math-sqrt-sign {
+      font-size: 1.12em;
+      margin-right: 1px;
+    }
+
+    .math-sqrt-body {
+      border-top: 1px solid currentColor;
+      padding: 0 3px;
+    }
+
+    .math-op {
+      font-size: 1.25em;
+      vertical-align: middle;
+      margin: 0 2px;
+    }
+
+    /* Blockquotes & Alerts */
+    .md-body blockquote {
+      margin: 1em 0;
+      padding: 10px 16px;
+      border-left: 4px solid var(--accent);
+      background: var(--surface-muted);
+      border-radius: 0 8px 8px 0;
+      color: var(--text-secondary);
+    }
+
+    .md-body blockquote.alert-important { border-left-color: #7C3AED; }
+    .md-body blockquote.alert-warning { border-left-color: #D97706; }
+    .md-body blockquote.alert-caution { border-left-color: #DC2626; }
+    .md-body blockquote.alert-tip { border-left-color: #059669; }
+
+    .alert-title {
+      font-weight: 800;
+      font-size: 0.88em;
+      margin-bottom: 4px;
+      letter-spacing: 0.02em;
+    }
+
+    /* AI State Fold */
+    details.ai-state-fold {
+      margin: 1em 0 1.4em;
+      border: 1px dashed var(--border-strong);
+      border-radius: 10px;
+      background: var(--surface-muted);
+      padding: 8px 14px;
+    }
+
+    body.hide-ai-state details.ai-state-fold {
+      display: none;
+    }
+
+    details.ai-state-fold summary {
+      cursor: pointer;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      user-select: none;
+      padding: 2px 0;
+    }
+
+    details.ai-state-fold[open] summary {
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+
+    mark.search-hit {
+      background: var(--mark-bg);
+      color: #111827;
+      padding: 0 2px;
+      border-radius: 3px;
+    }
+
+    mark.search-hit.current {
+      background: var(--mark-active);
+      color: #FFFFFF;
+    }
+
+    .back-top {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      width: 42px;
+      height: 42px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow-md);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 35;
+    }
+
+    .back-top.visible {
+      display: flex;
+    }
+
+    /* Responsive */
+    @media (max-width: 960px) {
+      .sidebar {
+        transform: translateX(-100%);
+        box-shadow: var(--shadow-md);
+      }
+      body.sidebar-mobile-open .sidebar {
+        transform: translateX(0);
+      }
+      .main {
+        margin-left: 0;
+        padding: 18px 14px 56px;
+      }
+      .reader-card {
+        padding: 24px 20px;
+      }
+      .doc-title-pill, .hide-sm {
+        display: none;
+      }
+      .search-box input {
+        width: 100px;
+      }
+    }
+
+    @media print {
+      .topbar, .sidebar, .back-top, .code-copy, details.ai-state-fold {
+        display: none !important;
+      }
+      .main {
+        margin-left: 0 !important;
+        padding: 0 !important;
+      }
+      .reader-card {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        max-width: 100% !important;
+      }
+      .table-wrap {
+        overflow: visible !important;
+        box-shadow: none !important;
+      }
+      .md-body table {
+        min-width: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="drop-overlay">放開滑鼠即可載入 Markdown 筆記</div>
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="toggleSidebarBtn" class="btn btn-icon" title="切換側邊目錄" aria-label="切換側邊目錄">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true" style="flex-shrink:0">
+        <defs><linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2563EB"/><stop offset="100%" stop-color="#1E40AF"/></linearGradient></defs>
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#brandGrad)"/>
+        <path d="M14 10h24l12 12v32H14z" fill="#FFFFFF"/>
+        <path d="M38 10v12h12z" fill="#BFDBFE"/>
+        <rect x="20" y="20" width="14" height="3.2" rx="1.6" fill="#93C5FD"/>
+        <rect x="20" y="27" width="22" height="3.2" rx="1.6" fill="#93C5FD"/>
+        <text x="32" y="48" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="16" fill="#1E40AF">MD</text>
+      </svg>
+      <span id="docTitle" class="doc-title-pill">Markdown 閱讀器</span>
+      <button id="openFileBtn" class="btn" title="開啟單一或多個 .md 檔案">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <span>開啟檔案</span>
+      </button>
+      <button id="openFolderBtn" class="btn hide-sm" title="開啟整個筆記資料夾">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span>開啟資料夾</span>
+      </button>
+      <input id="fileInput" type="file" accept=".md,.markdown,.txt" multiple hidden />
+      <input id="folderInput" type="file" webkitdirectory directory multiple hidden />
+    </div>
+
+    <div class="topbar-right">
+      <div class="search-box" role="search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="searchInput" type="search" placeholder="搜尋內容..." aria-label="搜尋筆記內容" />
+        <span id="searchCount" class="search-count"></span>
+        <button id="searchPrevBtn" class="btn btn-icon" style="height:24px;width:24px;border:none" title="上一個結果" aria-label="上一個結果">▲</button>
+        <button id="searchNextBtn" class="btn btn-icon" style="height:24px;width:24px;border:none" title="下一個結果" aria-label="下一個結果">▼</button>
+      </div>
+
+      <div class="font-size-group hide-sm" aria-label="字體大小">
+        <button id="fontDecBtn" title="縮小字體">A-</button>
+        <span id="fontSizeLabel">16px</span>
+        <button id="fontIncBtn" title="放大字體">A+</button>
+      </div>
+
+      <button id="toggleAiStateBtn" class="btn hide-sm" title="顯示或隱藏 AI 進度狀態區塊">
+        <span>隱藏 AI 狀態</span>
+      </button>
+
+      <button id="themeBtn" class="btn btn-icon" title="切換亮色 / 深色護眼模式" aria-label="切換亮色或深色模式">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+
+      <button id="exportHtmlBtn" class="btn primary hide-sm" title="匯出為可獨立雙擊開啟的 HTML">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>匯出 HTML</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="導覽側邊欄">
+      <div class="sidebar-tabs">
+        <button id="tabTocBtn" class="sidebar-tab active">章節目錄</button>
+        <button id="tabFilesBtn" class="sidebar-tab">筆記檔案 (<span id="fileCount">0</span>)</button>
+      </div>
+      <div class="sidebar-body">
+        <div id="tocPanel">
+          <div class="toc-filter">
+            <span>顯示小節 (H4)</span>
+            <input id="showH4Toggle" type="checkbox" checked />
+          </div>
+          <ul id="tocList" class="toc-list"></ul>
+        </div>
+        <div id="filesPanel" hidden>
+          <ul id="fileList" class="file-list"></ul>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <article id="readerCard" class="reader-card">
+        <div id="welcomeView" class="dropzone">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="color:var(--accent)">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="8" y1="13" x2="16" y2="13"/>
+            <line x1="8" y1="17" x2="16" y2="17"/>
+          </svg>
+          <h2>將 .md 檔案拖曳到這裡直接閱讀</h2>
+          <p>支援完整表格框線、標題加粗黑體分級、目錄跳轉、ASCII 圖對齊，以及自動摺疊 AI 的 learning-state 區塊。</p>
+          <div class="dropzone-actions">
+            <button id="welcomeFileBtn" class="btn primary">選擇 .md 檔案</button>
+            <button id="welcomeFolderBtn" class="btn">選擇整個筆記資料夾</button>
+            <button id="welcomeDemoBtn" class="btn">載入排版示範</button>
+          </div>
+        </div>
+        <div id="markdownOutput" class="md-body" hidden></div>
+      </article>
+    </main>
+  </div>
+
+  <button id="backTopBtn" class="back-top" title="回到頂部" aria-label="回到頂部">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="18 15 12 9 6 15"/></svg>
+  </button>
+
+  <script id="embedded-data" type="application/json">null</script>
+
+  <script>
+    (function (root) {
+      "use strict";
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function safeUrl(url) {
+        var trimmed = String(url || "").trim();
+        if (/^(https?:|mailto:|#|\/|\.\.?\/)/i.test(trimmed)) {
+          return escapeHtml(trimmed);
+        }
+        return "#";
+      }
+
+      var MATH_SYMBOLS = {
+        "\\alpha": "α", "\\beta": "β", "\\gamma": "γ", "\\delta": "δ", "\\epsilon": "ε", "\\varepsilon": "ε",
+        "\\zeta": "ζ", "\\eta": "η", "\\theta": "θ", "\\iota": "ι", "\\kappa": "κ", "\\lambda": "λ",
+        "\\mu": "μ", "\\nu": "ν", "\\xi": "ξ", "\\pi": "π", "\\rho": "ρ", "\\sigma": "σ",
+        "\\tau": "τ", "\\upsilon": "υ", "\\phi": "φ", "\\varphi": "φ", "\\chi": "χ", "\\psi": "ψ", "\\omega": "ω",
+        "\\Gamma": "Γ", "\\Delta": "Δ", "\\Theta": "Θ", "\\Lambda": "Λ", "\\Xi": "Ξ", "\\Pi": "Π",
+        "\\Sigma": "Σ", "\\Phi": "Φ", "\\Psi": "Ψ", "\\Omega": "Ω",
+        "\\infty": "∞", "\\pm": "±", "\\mp": "∓", "\\times": "×", "\\div": "÷", "\\cdot": "·",
+        "\\le": "≤", "\\leq": "≤", "\\ge": "≥", "\\geq": "≥", "\\neq": "≠", "\\ne": "≠",
+        "\\approx": "≈", "\\equiv": "≡", "\\propto": "∝", "\\sim": "∼",
+        "\\to": "→", "\\rightarrow": "→", "\\leftarrow": "←", "\\leftrightarrow": "↔",
+        "\\Rightarrow": "⇒", "\\Leftarrow": "⇐", "\\Leftrightarrow": "⇔",
+        "\\in": "∈", "\\notin": "∉", "\\subset": "⊂", "\\subseteq": "⊆", "\\supset": "⊃", "\\supseteq": "⊇",
+        "\\cup": "∪", "\\cap": "∩", "\\emptyset": "∅", "\\forall": "∀", "\\exists": "∃",
+        "\\partial": "∂", "\\nabla": "∇", "\\therefore": "∴", "\\because": "∵",
+        "\\ldots": "…", "\\cdots": "⋯", "\\dots": "…", "\\degree": "°",
+        "\\sum": '<span class="math-op">∑</span>',
+        "\\prod": '<span class="math-op">∏</span>',
+        "\\int": '<span class="math-op">∫</span>'
+      };
+
+      function readBraceGroup(str, startIdx) {
+        if (str[startIdx] !== "{") return null;
+        var depth = 0;
+        for (var i = startIdx; i < str.length; i++) {
+          if (str[i] === "{" && str[i - 1] !== "\\") depth++;
+          else if (str[i] === "}" && str[i - 1] !== "\\") {
+            depth--;
+            if (depth === 0) {
+              return { content: str.slice(startIdx + 1, i), nextIdx: i + 1 };
+            }
+          }
+        }
+        return null;
+      }
+
+      function renderTexInner(tex) {
+        var s = String(tex || "").trim();
+        var out = "";
+        var i = 0;
+
+        while (i < s.length) {
+          if (s.slice(i, i + 5) === "\\frac") {
+            var j = i + 5;
+            while (j < s.length && s[j] === " ") j++;
+            var num = readBraceGroup(s, j);
+            if (num) {
+              var k = num.nextIdx;
+              while (k < s.length && s[k] === " ") k++;
+              var den = readBraceGroup(s, k);
+              if (den) {
+                out += '<span class="math-frac"><span class="math-frac-num">' + renderTexInner(num.content) +
+                  '</span><span class="math-frac-den">' + renderTexInner(den.content) + "</span></span>";
+                i = den.nextIdx;
+                continue;
+              }
+            }
+          }
+
+          if (s.slice(i, i + 5) === "\\sqrt") {
+            var sj = i + 5;
+            while (sj < s.length && s[sj] === " ") sj++;
+            var grp = readBraceGroup(s, sj);
+            if (grp) {
+              out += '<span class="math-sqrt"><span class="math-sqrt-sign">√</span><span class="math-sqrt-body">' +
+                renderTexInner(grp.content) + "</span></span>";
+              i = grp.nextIdx;
+              continue;
+            }
+          }
+
+          var textCmd = s.slice(i).match(/^\\(text|mathrm|mathbf|operatorname)\s*\{/);
+          if (textCmd) {
+            var braceStart = i + textCmd[0].length - 1;
+            var tGrp = readBraceGroup(s, braceStart);
+            if (tGrp) {
+              var cls = textCmd[1] === "mathbf" ? ' style="font-weight:700;font-style:normal"' : ' style="font-style:normal"';
+              out += "<span" + cls + ">" + escapeHtml(tGrp.content) + "</span>";
+              i = tGrp.nextIdx;
+              continue;
+            }
+          }
+
+          if (s[i] === "^" || s[i] === "_") {
+            var tag = s[i] === "^" ? "sup" : "sub";
+            var next = i + 1;
+            if (next < s.length && s[next] === "{") {
+              var supGrp = readBraceGroup(s, next);
+              if (supGrp) {
+                out += "<" + tag + ">" + renderTexInner(supGrp.content) + "</" + tag + ">";
+                i = supGrp.nextIdx;
+                continue;
+              }
+            } else if (next < s.length) {
+              var cmdAfter = s.slice(next).match(/^\\[A-Za-z]+/);
+              if (cmdAfter) {
+                out += "<" + tag + ">" + renderTexInner(cmdAfter[0]) + "</" + tag + ">";
+                i = next + cmdAfter[0].length;
+                continue;
+              }
+              out += "<" + tag + ">" + escapeHtml(s[next]) + "</" + tag + ">";
+              i = next + 1;
+              continue;
+            }
+          }
+
+          if (s[i] === "\\") {
+            if (s[i + 1] === "\\") {
+              out += "<br>";
+              i += 2;
+              continue;
+            }
+            var symMatch = s.slice(i).match(/^\\[A-Za-z]+/);
+            if (symMatch) {
+              var cmd = symMatch[0];
+              if (cmd === "\\left" || cmd === "\\right") {
+                i += cmd.length;
+                continue;
+              }
+              if (MATH_SYMBOLS[cmd]) {
+                out += MATH_SYMBOLS[cmd];
+              } else {
+                out += escapeHtml(cmd.slice(1));
+              }
+              i += cmd.length;
+              continue;
+            }
+            if (i + 1 < s.length) {
+              out += escapeHtml(s[i + 1]);
+              i += 2;
+              continue;
+            }
+          }
+
+          if (s[i] === "{" || s[i] === "}") {
+            i++;
+            continue;
+          }
+
+          out += escapeHtml(s[i]);
+          i++;
+        }
+        return out;
+      }
+
+      function renderMath(tex, displayMode) {
+        var inner = renderTexInner(tex);
+        if (displayMode) {
+          return '<div class="math-block">' + inner + "</div>";
+        }
+        return '<span class="math-inline">' + inner + "</span>";
+      }
+
+      function parseInline(text) {
+        if (!text) return "";
+        var codeSlots = [];
+        var work = String(text).replace(/`([^`]+)`/g, function (_, code) {
+          var idx = codeSlots.length;
+          codeSlots.push("<code>" + escapeHtml(code) + "</code>");
+          return "\u0000CODE" + idx + "\u0000";
+        });
+
+        // Inline math $...$ (avoid matching currency like $100)
+        work = work.replace(/(^|[^\\$])\$(?!\s)([^$\n]+?)(?<!\s)\$/g, function (full, prefix, expr) {
+          if (/^\d[\d,.]*$/.test(expr.trim())) return full;
+          var idx = codeSlots.length;
+          codeSlots.push(renderMath(expr, false));
+          return prefix + "\u0000CODE" + idx + "\u0000";
+        });
+
+        work = escapeHtml(work);
+
+        // Images ![alt](url)
+        work = work.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, function (_, alt, src, title) {
+          var t = title ? ' title="' + title + '"' : "";
+          return '<img src="' + safeUrl(src) + '" alt="' + alt + '"' + t + ' style="max-width:100%;border-radius:8px;">';
+        });
+
+        // Links [label](url)
+        work = work.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, function (_, label, href, title) {
+          var t = title ? ' title="' + title + '"' : "";
+          var ext = /^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : "";
+          return '<a href="' + safeUrl(href) + '"' + t + ext + ">" + label + "</a>";
+        });
+
+        // Bold, italic, strikethrough
+        work = work.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+        work = work.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+        work = work.replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>");
+        work = work.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+
+        // Restore inline code
+        work = work.replace(/\u0000CODE(\d+)\u0000/g, function (_, i) {
+          return codeSlots[Number(i)];
+        });
+        return work;
+      }
+
+      function splitTableRow(line) {
+        var trimmed = line.trim();
+        if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+        if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) trimmed = trimmed.slice(0, -1);
+
+        var cells = [];
+        var current = "";
+        var inCode = false;
+        for (var i = 0; i < trimmed.length; i++) {
+          var ch = trimmed[i];
+          if (ch === "\\" && i + 1 < trimmed.length && trimmed[i + 1] === "|") {
+            current += "|";
+            i++;
+            continue;
+          }
+          if (ch === "`") {
+            inCode = !inCode;
+            current += ch;
+            continue;
+          }
+          if (ch === "|" && !inCode) {
+            cells.push(current.trim());
+            current = "";
+            continue;
+          }
+          current += ch;
+        }
+        cells.push(current.trim());
+        return cells;
+      }
+
+      function parseTableAlignments(sepLine) {
+        var cells = splitTableRow(sepLine);
+        if (cells.length === 0) return null;
+        var aligns = [];
+        for (var i = 0; i < cells.length; i++) {
+          var c = cells[i].replace(/\s+/g, "");
+          if (!/^:?-{2,}:?$/.test(c)) return null;
+          if (c.startsWith(":") && c.endsWith(":")) aligns.push("center");
+          else if (c.endsWith(":")) aligns.push("right");
+          else if (c.startsWith(":")) aligns.push("left");
+          else aligns.push("");
+        }
+        return aligns;
+      }
+
+      function formatStatusBadge(rawText) {
+        var t = rawText.trim();
+        if (t === "已完成" || t === "PASS") return '<span class="status-badge status-done">' + escapeHtml(t) + "</span>";
+        if (t === "進行中" || t === "WARN") return '<span class="status-badge status-prog">' + escapeHtml(t) + "</span>";
+        if (t === "未開始" || t === "待開始") return '<span class="status-badge status-todo">' + escapeHtml(t) + "</span>";
+        if (t === "失敗" || t === "FAIL") return '<span class="status-badge status-fail">' + escapeHtml(t) + "</span>";
+        return null;
+      }
+
+      function highlightCode(code, lang) {
+        var escaped = escapeHtml(code);
+        var l = (lang || "").toLowerCase();
+        if (!l || l === "text" || l === "plaintext") return escaped;
+
+        if (l === "json" || l.endsWith("-state")) {
+          return escaped
+            .replace(/(&quot;[^&]*?&quot;)(\s*:)/g, '<span class="tok-kw">$1</span>$2')
+            .replace(/:\s*(&quot;[^&]*?&quot;)/g, ': <span class="tok-str">$1</span>')
+            .replace(/\b(true|false|null|\d+)\b/g, '<span class="tok-num">$1</span>');
+        }
+
+        if (l === "powershell" || l === "ps1" || l === "bash" || l === "sh") {
+          return escaped
+            .replace(/(^|\n)(\s*#[^\n]*)/g, '$1<span class="tok-cmt">$2</span>')
+            .replace(/(&quot;[^&\n]*?&quot;|&#39;[^&\n]*?&#39;)/g, '<span class="tok-str">$1</span>')
+            .replace(/\b(Get|Set|New|Remove|Add|Enable|Disable|Test|Restart|Start|Stop|Install|Import|Export)-[A-Za-z]+\b/g, '<span class="tok-kw">$&</span>');
+        }
+        return escaped;
+      }
+
+      function slugify(text, usedIds) {
+        var base = text
+          .replace(/`[^`]+`/g, function (m) { return m.slice(1, -1); })
+          .trim()
+          .toLowerCase()
+          .replace(/[^\w\u4e00-\u9fff-]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "section";
+        var id = base;
+        var count = 2;
+        while (usedIds[id]) {
+          id = base + "-" + count++;
+        }
+        usedIds[id] = true;
+        return id;
+      }
+
+      function parseMarkdown(md) {
+        var lines = String(md || "").replace(/\r\n?/g, "\n").split("\n");
+        var html = [];
+        var toc = [];
+        var usedIds = Object.create(null);
+        var i = 0;
+
+        function isTableStart(idx) {
+          if (idx + 1 >= lines.length) return false;
+          if (lines[idx].indexOf("|") === -1) return false;
+          return parseTableAlignments(lines[idx + 1]) !== null;
+        }
+
+        function isBlockBoundary(idx) {
+          if (idx >= lines.length) return true;
+          var line = lines[idx];
+          if (/^\s*$/.test(line)) return true;
+          if (/^\s*```/.test(line)) return true;
+          if (/^\s*\$\$/.test(line)) return true;
+          if (/^\s*#{1,6}\s+/.test(line)) return true;
+          if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) return true;
+          if (/^\s*>/.test(line)) return true;
+          if (/^\s*([-*+]|\d+\.)\s+/.test(line)) return true;
+          if (isTableStart(idx)) return true;
+          return false;
+        }
+
+        function parseList(startIdx) {
+          var firstLine = lines[startIdx];
+          var firstMatch = firstLine.match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+          var baseIndent = firstMatch[1].length;
+          var ordered = /^\d+\./.test(firstMatch[2]);
+          var tag = ordered ? "ol" : "ul";
+          var out = ["<" + tag + ">"];
+          var idx = startIdx;
+
+          while (idx < lines.length) {
+            var line = lines[idx];
+            if (/^\s*$/.test(line)) {
+              if (idx + 1 < lines.length && lines[idx + 1].match(/^(\s*)([-*+]|\d+\.)\s+/)) {
+                var nextIndent = lines[idx + 1].match(/^(\s*)/)[1].length;
+                if (nextIndent >= baseIndent) {
+                  idx++;
+                  continue;
+                }
+              }
+              break;
+            }
+            var m = line.match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+            if (!m || m[1].length < baseIndent) break;
+            if (m[1].length > baseIndent) {
+              var nested = parseList(idx);
+              if (out.length > 1 && out[out.length - 1].endsWith("</li>")) {
+                out[out.length - 1] = out[out.length - 1].slice(0, -5) + nested.html + "</li>";
+              } else {
+                out.push("<li>" + nested.html + "</li>");
+              }
+              idx = nested.nextIdx;
+              continue;
+            }
+            var itemOrdered = /^\d+\./.test(m[2]);
+            if (itemOrdered !== ordered) break;
+
+            var itemText = m[3];
+            var taskMatch = itemText.match(/^\[([ xX])\]\s+(.*)$/);
+            var prefix = "";
+            if (taskMatch) {
+              var checked = taskMatch[1].toLowerCase() === "x" ? " checked" : "";
+              prefix = '<input type="checkbox" disabled' + checked + ">";
+              itemText = taskMatch[2];
+            }
+
+            idx++;
+            // Collect continuation lines for this list item
+            while (idx < lines.length) {
+              var cont = lines[idx];
+              if (/^\s*$/.test(cont)) break;
+              if (/^\s*([-*+]|\d+\.)\s+/.test(cont)) break;
+              if (/^\s*```/.test(cont) || /^\s*#{1,6}\s+/.test(cont) || /^\s*>/.test(cont)) break;
+              if (cont.match(/^\s+/) && cont.trim().length > 0) {
+                itemText += " " + cont.trim();
+                idx++;
+              } else {
+                break;
+              }
+            }
+            out.push("<li>" + prefix + parseInline(itemText) + "</li>");
+          }
+          out.push("</" + tag + ">");
+          return { html: out.join(""), nextIdx: idx };
+        }
+
+        while (i < lines.length) {
+          var line = lines[i];
+
+          // Blank line
+          if (/^\s*$/.test(line)) {
+            i++;
+            continue;
+          }
+
+          // Display math block $$...$$
+          if (/^\s*\$\$/.test(line)) {
+            var trimmedMath = line.trim();
+            if (trimmedMath.length > 4 && trimmedMath.endsWith("$$")) {
+              html.push(renderMath(trimmedMath.slice(2, -2), true));
+              i++;
+              continue;
+            }
+            var mathLines = [];
+            var firstRest = trimmedMath.slice(2).trim();
+            if (firstRest) mathLines.push(firstRest);
+            i++;
+            while (i < lines.length && !/^\s*\$\$\s*$/.test(lines[i])) {
+              var ml = lines[i];
+              if (ml.trim().endsWith("$$")) {
+                mathLines.push(ml.trim().slice(0, -2));
+                i++;
+                break;
+              }
+              mathLines.push(ml);
+              i++;
+            }
+            if (i < lines.length && /^\s*\$\$\s*$/.test(lines[i])) i++;
+            html.push(renderMath(mathLines.join("\n"), true));
+            continue;
+          }
+
+          // Fenced code block
+          var fenceMatch = line.match(/^\s*```([A-Za-z0-9_-]*)\s*$/);
+          if (fenceMatch) {
+            var lang = fenceMatch[1] || "text";
+            var codeLines = [];
+            i++;
+            while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
+              codeLines.push(lines[i]);
+              i++;
+            }
+            if (i < lines.length) i++;
+            var rawCode = codeLines.join("\n");
+            var highlighted = highlightCode(rawCode, lang);
+            var blockHtml =
+              '<div class="code-block">' +
+              '<div class="code-header"><span>' + escapeHtml(lang) + '</span><button class="code-copy" type="button">複製</button></div>' +
+              "<pre><code>" + highlighted + "</code></pre>" +
+              "</div>";
+
+            if (lang === "learning-state" || lang === "learning-plan-state" || lang.endsWith("-state")) {
+              html.push(
+                '<details class="ai-state-fold"><summary>AI 學習進度狀態資料（' +
+                escapeHtml(lang) +
+                "，點擊展開原始 JSON）</summary>" +
+                blockHtml +
+                "</details>"
+              );
+            } else {
+              html.push(blockHtml);
+            }
+            continue;
+          }
+
+          // Headings
+          var headingMatch = line.match(/^\s*(#{1,6})\s+(.+?)\s*#*$/);
+          if (headingMatch) {
+            var level = headingMatch[1].length;
+            var rawHeading = headingMatch[2];
+            var id = slugify(rawHeading, usedIds);
+            var cleanLabel = rawHeading.replace(/`([^`]+)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1");
+            if (level <= 4) {
+              toc.push({ level: level, id: id, text: cleanLabel });
+            }
+            html.push("<h" + level + ' id="' + id + '">' + parseInline(rawHeading) + "</h" + level + ">");
+            i++;
+            continue;
+          }
+
+          // Horizontal rule
+          if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+            html.push("<hr />");
+            i++;
+            continue;
+          }
+
+          // GFM Table
+          if (isTableStart(i)) {
+            var headers = splitTableRow(lines[i]);
+            var aligns = parseTableAlignments(lines[i + 1]);
+            var colCount = Math.max(headers.length, aligns.length);
+            i += 2;
+
+            var thead = "<thead><tr>";
+            for (var c = 0; c < colCount; c++) {
+              var alignAttr = aligns[c] ? ' style="text-align:' + aligns[c] + '"' : "";
+              thead += "<th" + alignAttr + ">" + parseInline(headers[c] || "") + "</th>";
+            }
+            thead += "</tr></thead>";
+
+            var tbodyRows = [];
+            while (i < lines.length && !/^\s*$/.test(lines[i]) && lines[i].indexOf("|") !== -1) {
+              var rowCells = splitTableRow(lines[i]);
+              var rowHtml = "<tr>";
+              for (var r = 0; r < colCount; r++) {
+                var cellRaw = rowCells[r] || "";
+                var rAlign = aligns[r] ? ' style="text-align:' + aligns[r] + '"' : "";
+                var badge = formatStatusBadge(cellRaw);
+                rowHtml += "<td" + rAlign + ">" + (badge || parseInline(cellRaw)) + "</td>";
+              }
+              rowHtml += "</tr>";
+              tbodyRows.push(rowHtml);
+              i++;
+            }
+
+            html.push('<div class="table-wrap"><table>' + thead + "<tbody>" + tbodyRows.join("") + "</tbody></table></div>");
+            continue;
+          }
+
+          // Blockquote / GitHub Alert
+          if (/^\s*>/.test(line)) {
+            var quoteLines = [];
+            while (i < lines.length && /^\s*>/.test(lines[i])) {
+              quoteLines.push(lines[i].replace(/^\s*>\s?/, ""));
+              i++;
+            }
+            var alertType = "";
+            var alertLabel = "";
+            if (quoteLines.length > 0) {
+              var am = quoteLines[0].match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i);
+              if (am) {
+                alertType = "alert-" + am[1].toLowerCase();
+                alertLabel = am[1].toUpperCase();
+                quoteLines[0] = am[2];
+              }
+            }
+            var inner = quoteLines.filter(function (l) { return l !== ""; }).map(parseInline).join("<br>");
+            var titleHtml = alertLabel ? '<div class="alert-title">' + alertLabel + "</div>" : "";
+            html.push('<blockquote class="' + alertType + '">' + titleHtml + inner + "</blockquote>");
+            continue;
+          }
+
+          // Lists
+          if (/^\s*([-*+]|\d+\.)\s+/.test(line)) {
+            var listRes = parseList(i);
+            html.push(listRes.html);
+            i = listRes.nextIdx;
+            continue;
+          }
+
+          // Paragraph
+          var paraLines = [];
+          while (i < lines.length && !isBlockBoundary(i)) {
+            paraLines.push(lines[i].trim());
+            i++;
+          }
+          if (paraLines.length > 0) {
+            html.push("<p>" + parseInline(paraLines.join(" ")) + "</p>");
+          }
+        }
+
+        return { html: html.join("\n"), toc: toc };
+      }
+
+      if (typeof module !== "undefined" && module.exports) {
+        module.exports = { parseMarkdown: parseMarkdown, splitTableRow: splitTableRow, parseTableAlignments: parseTableAlignments };
+        return;
+      }
+
+      // Browser App State
+      var state = {
+        files: [], // { name, path, content }
+        activeIdx: -1,
+        fontSize: Number(localStorage.getItem("mdr_font_size") || 16),
+        theme: localStorage.getItem("mdr_theme") || "light",
+        hideAiState: localStorage.getItem("mdr_hide_ai") === "true",
+        searchHits: [],
+        searchPos: -1
+      };
+
+      var el = {
+        docTitle: document.getElementById("docTitle"),
+        welcomeView: document.getElementById("welcomeView"),
+        output: document.getElementById("markdownOutput"),
+        tocList: document.getElementById("tocList"),
+        fileList: document.getElementById("fileList"),
+        fileCount: document.getElementById("fileCount"),
+        tocPanel: document.getElementById("tocPanel"),
+        filesPanel: document.getElementById("filesPanel"),
+        tabTocBtn: document.getElementById("tabTocBtn"),
+        tabFilesBtn: document.getElementById("tabFilesBtn"),
+        showH4Toggle: document.getElementById("showH4Toggle"),
+        fileInput: document.getElementById("fileInput"),
+        folderInput: document.getElementById("folderInput"),
+        searchInput: document.getElementById("searchInput"),
+        searchCount: document.getElementById("searchCount"),
+        fontSizeLabel: document.getElementById("fontSizeLabel"),
+        toggleAiStateBtn: document.getElementById("toggleAiStateBtn"),
+        backTopBtn: document.getElementById("backTopBtn")
+      };
+
+      function applyTheme(theme) {
+        state.theme = theme;
+        document.documentElement.setAttribute("data-theme", theme);
+        localStorage.setItem("mdr_theme", theme);
+      }
+
+      function applyFontSize(size) {
+        state.fontSize = Math.min(22, Math.max(13, size));
+        document.documentElement.style.setProperty("--base-size", state.fontSize + "px");
+        el.fontSizeLabel.textContent = state.fontSize + "px";
+        localStorage.setItem("mdr_font_size", String(state.fontSize));
+      }
+
+      function applyAiStateVisibility(hide) {
+        state.hideAiState = hide;
+        document.body.classList.toggle("hide-ai-state", hide);
+        el.toggleAiStateBtn.classList.toggle("active", hide);
+        el.toggleAiStateBtn.querySelector("span").textContent = hide ? "已隱藏 AI 狀態" : "隱藏 AI 狀態";
+        localStorage.setItem("mdr_hide_ai", String(hide));
+      }
+
+      function renderToc(toc) {
+        var showH4 = el.showH4Toggle.checked;
+        var filtered = toc.filter(function (item) {
+          return showH4 || item.level < 4;
+        });
+        el.tocList.innerHTML = "";
+        if (filtered.length === 0) {
+          el.tocList.innerHTML = '<li style="padding:8px;color:var(--text-muted);font-size:0.82rem;">無章節標題</li>';
+          return;
+        }
+        filtered.forEach(function (item) {
+          var li = document.createElement("li");
+          li.className = "toc-item toc-lvl-" + item.level;
+          var a = document.createElement("a");
+          a.href = "#" + item.id;
+          a.textContent = item.text;
+          a.addEventListener("click", function () {
+            document.body.classList.remove("sidebar-mobile-open");
+          });
+          li.appendChild(a);
+          el.tocList.appendChild(li);
+        });
+      }
+
+      function renderFileList() {
+        el.fileCount.textContent = String(state.files.length);
+        el.fileList.innerHTML = "";
+        state.files.forEach(function (file, idx) {
+          var li = document.createElement("li");
+          li.className = "file-item";
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = idx === state.activeIdx ? "active" : "";
+          btn.textContent = file.path || file.name;
+          btn.addEventListener("click", function () {
+            openFileAt(idx);
+          });
+          li.appendChild(btn);
+          el.fileList.appendChild(li);
+        });
+      }
+
+      function openFileAt(idx) {
+        if (idx < 0 || idx >= state.files.length) return;
+        state.activeIdx = idx;
+        var file = state.files[idx];
+        var parsed = parseMarkdown(file.content);
+        el.docTitle.textContent = file.name;
+        document.title = file.name + " - Markdown 閱讀器";
+        el.welcomeView.hidden = true;
+        el.output.hidden = false;
+        el.output.innerHTML = parsed.html;
+        state._lastToc = parsed.toc;
+        renderToc(parsed.toc);
+        renderFileList();
+        bindCodeCopyButtons();
+        clearSearch();
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+
+      function bindCodeCopyButtons() {
+        var btns = el.output.querySelectorAll(".code-copy");
+        btns.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var codeEl = btn.closest(".code-block").querySelector("pre code");
+            if (!codeEl) return;
+            navigator.clipboard.writeText(codeEl.textContent).then(function () {
+              btn.textContent = "已複製";
+              setTimeout(function () { btn.textContent = "複製"; }, 1400);
+            });
+          });
+        });
+      }
+
+      function clearSearch() {
+        state.searchHits = [];
+        state.searchPos = -1;
+        el.searchCount.textContent = "";
+        el.searchInput.value = "";
+      }
+
+      function runSearch(query) {
+        if (state.activeIdx === -1) return;
+        // Re-render clean HTML before highlighting
+        var parsed = parseMarkdown(state.files[state.activeIdx].content);
+        el.output.innerHTML = parsed.html;
+        bindCodeCopyButtons();
+        state.searchHits = [];
+        state.searchPos = -1;
+
+        var q = query.trim();
+        if (!q) {
+          el.searchCount.textContent = "";
+          return;
+        }
+
+        var lowerQ = q.toLowerCase();
+        var walker = document.createTreeWalker(el.output, NodeFilter.SHOW_TEXT, null);
+        var textNodes = [];
+        var node;
+        while ((node = walker.nextNode())) {
+          if (node.parentElement && node.parentElement.closest("details.ai-state-fold")) continue;
+          if (node.nodeValue.toLowerCase().indexOf(lowerQ) !== -1) {
+            textNodes.push(node);
+          }
+        }
+
+        textNodes.forEach(function (tNode) {
+          var val = tNode.nodeValue;
+          var lowerVal = val.toLowerCase();
+          var frag = document.createDocumentFragment();
+          var lastIdx = 0;
+          var pos;
+          while ((pos = lowerVal.indexOf(lowerQ, lastIdx)) !== -1) {
+            if (pos > lastIdx) frag.appendChild(document.createTextNode(val.slice(lastIdx, pos)));
+            var mark = document.createElement("mark");
+            mark.className = "search-hit";
+            mark.textContent = val.slice(pos, pos + q.length);
+            frag.appendChild(mark);
+            state.searchHits.push(mark);
+            lastIdx = pos + q.length;
+          }
+          if (lastIdx < val.length) frag.appendChild(document.createTextNode(val.slice(lastIdx)));
+          tNode.parentNode.replaceChild(frag, tNode);
+        });
+
+        if (state.searchHits.length > 0) {
+          jumpSearchHit(0);
+        } else {
+          el.searchCount.textContent = "0/0";
+        }
+      }
+
+      function jumpSearchHit(nextPos) {
+        if (state.searchHits.length === 0) return;
+        if (state.searchPos >= 0 && state.searchHits[state.searchPos]) {
+          state.searchHits[state.searchPos].classList.remove("current");
+        }
+        state.searchPos = (nextPos + state.searchHits.length) % state.searchHits.length;
+        var current = state.searchHits[state.searchPos];
+        current.classList.add("current");
+        current.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.searchCount.textContent = (state.searchPos + 1) + "/" + state.searchHits.length;
+      }
+
+      function loadFileList(fileListObj) {
+        var mdFiles = Array.from(fileListObj).filter(function (f) {
+          return /\.(md|markdown|txt)$/i.test(f.name);
+        });
+        if (mdFiles.length === 0) return;
+
+        mdFiles.sort(function (a, b) {
+          var pa = a.webkitRelativePath || a.name;
+          var pb = b.webkitRelativePath || b.name;
+          return pa.localeCompare(pb, "zh-Hant");
+        });
+
+        Promise.all(mdFiles.map(function (f) {
+          return f.text().then(function (content) {
+            return { name: f.name, path: f.webkitRelativePath || f.name, content: content };
+          });
+        })).then(function (loaded) {
+          state.files = loaded;
+          openFileAt(0);
+          if (loaded.length > 1) {
+            switchSidebarTab("files");
+          } else {
+            switchSidebarTab("toc");
+          }
+        });
+      }
+
+      function switchSidebarTab(tab) {
+        var isToc = tab === "toc";
+        el.tabTocBtn.classList.toggle("active", isToc);
+        el.tabFilesBtn.classList.toggle("active", !isToc);
+        el.tocPanel.hidden = !isToc;
+        el.filesPanel.hidden = isToc;
+      }
+
+      function exportStandaloneHtml() {
+        if (state.activeIdx === -1) return;
+        var file = state.files[state.activeIdx];
+        var payload = JSON.stringify({ filename: file.name, content: file.content }).replace(/<\//g, "<\\/");
+        var docClone = document.documentElement.cloneNode(true);
+        docClone.querySelector("#embedded-data").textContent = payload;
+        var outHtml = "<!DOCTYPE html>\n" + docClone.outerHTML;
+        var blob = new Blob([outHtml], { type: "text/html;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = file.name.replace(/\.(md|markdown|txt)$/i, "") + ".html";
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      // Event Bindings
+      document.getElementById("toggleSidebarBtn").addEventListener("click", function () {
+        if (window.innerWidth <= 960) {
+          document.body.classList.toggle("sidebar-mobile-open");
+        } else {
+          document.body.classList.toggle("sidebar-collapsed");
+        }
+      });
+
+      document.getElementById("openFileBtn").addEventListener("click", function () { el.fileInput.click(); });
+      document.getElementById("welcomeFileBtn").addEventListener("click", function () { el.fileInput.click(); });
+      document.getElementById("openFolderBtn").addEventListener("click", function () { el.folderInput.click(); });
+      document.getElementById("welcomeFolderBtn").addEventListener("click", function () { el.folderInput.click(); });
+
+      el.fileInput.addEventListener("change", function (e) { loadFileList(e.target.files); e.target.value = ""; });
+      el.folderInput.addEventListener("change", function (e) { loadFileList(e.target.files); e.target.value = ""; });
+
+      el.tabTocBtn.addEventListener("click", function () { switchSidebarTab("toc"); });
+      el.tabFilesBtn.addEventListener("click", function () { switchSidebarTab("files"); });
+      el.showH4Toggle.addEventListener("change", function () {
+        if (state._lastToc) renderToc(state._lastToc);
+      });
+
+      document.getElementById("themeBtn").addEventListener("click", function () {
+        applyTheme(state.theme === "light" ? "dark" : "light");
+      });
+      document.getElementById("fontDecBtn").addEventListener("click", function () { applyFontSize(state.fontSize - 1); });
+      document.getElementById("fontIncBtn").addEventListener("click", function () { applyFontSize(state.fontSize + 1); });
+      el.toggleAiStateBtn.addEventListener("click", function () { applyAiStateVisibility(!state.hideAiState); });
+      document.getElementById("exportHtmlBtn").addEventListener("click", exportStandaloneHtml);
+
+      var searchTimer = null;
+      el.searchInput.addEventListener("input", function (e) {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () { runSearch(e.target.value); }, 180);
+      });
+      el.searchInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          jumpSearchHit(e.shiftKey ? state.searchPos - 1 : state.searchPos + 1);
+        }
+      });
+      document.getElementById("searchPrevBtn").addEventListener("click", function () { jumpSearchHit(state.searchPos - 1); });
+      document.getElementById("searchNextBtn").addEventListener("click", function () { jumpSearchHit(state.searchPos + 1); });
+
+      document.getElementById("welcomeDemoBtn").addEventListener("click", function () {
+        state.files = [{
+          name: "排版示範.md",
+          path: "排版示範.md",
+          content: [
+            "# Windows Server 學習筆記排版示範",
+            "",
+            "### 學習進度總覽（表格呈現測試）",
+            "",
+            "| ID | 節點名稱 | 一句話核心價值 | 狀態 |",
+            "|---|---|---|---|",
+            "| M1-1 | **授權版本與安裝選項** | 區分 `Standard/Datacenter` 與 `Server Core` | 已完成 |",
+            "| M4-4 | **工作排程器** | 設計無人值守排程與解決背景執行失敗 | 進行中 |",
+            "| M5-1 | **遠端桌面與 NLA** | 建立跳板機安全邊界 | 未開始 |",
+            "",
+            "> [!IMPORTANT]",
+            "> 所有表格皆自動套用表頭固定底色、斑馬紋、狀態徽章與水平捲動保護，不會像 Word 或 Notepad 一樣跑版。",
+            "",
+            "```text",
+            "[管理員操作端]",
+            "   ├── 本機 / RDP 登入 ──► Desktop Experience ──► Server Manager",
+            "   └── 遠端管理 (WinRM) ──► Server Core ──► PowerShell / sconfig",
+            "```"
+          ].join("\n")
+        }];
+        openFileAt(0);
+      });
+
+      // Drag and Drop
+      var dragCounter = 0;
+      document.addEventListener("dragenter", function (e) {
+        e.preventDefault();
+        dragCounter++;
+        document.body.classList.add("is-dragging");
+      });
+      document.addEventListener("dragleave", function () {
+        dragCounter = Math.max(0, dragCounter - 1);
+        if (dragCounter === 0) document.body.classList.remove("is-dragging");
+      });
+      document.addEventListener("dragover", function (e) { e.preventDefault(); });
+      document.addEventListener("drop", function (e) {
+        e.preventDefault();
+        dragCounter = 0;
+        document.body.classList.remove("is-dragging");
+        if (e.dataTransfer && e.dataTransfer.files) {
+          loadFileList(e.dataTransfer.files);
+        }
+      });
+
+      // Back to top + ScrollSpy
+      window.addEventListener("scroll", function () {
+        el.backTopBtn.classList.toggle("visible", window.scrollY > 320);
+        if (state.activeIdx === -1) return;
+        var headings = el.output.querySelectorAll("h1, h2, h3, h4");
+        var currentId = "";
+        for (var k = 0; k < headings.length; k++) {
+          if (headings[k].getBoundingClientRect().top <= 110) {
+            currentId = headings[k].id;
+          }
+        }
+        var links = el.tocList.querySelectorAll("a");
+        links.forEach(function (a) {
+          a.classList.toggle("active", currentId && a.getAttribute("href") === "#" + currentId);
+        });
+      }, { passive: true });
+
+      el.backTopBtn.addEventListener("click", function () {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+
+      // Init preferences and embedded payload
+      applyTheme(state.theme);
+      applyFontSize(state.fontSize);
+      applyAiStateVisibility(state.hideAiState);
+
+      try {
+        var embeddedText = document.getElementById("embedded-data").textContent.trim();
+        if (embeddedText && embeddedText !== "null") {
+          var data = JSON.parse(embeddedText);
+          if (data && typeof data.content === "string") {
+            state.files = [{ name: data.filename || "note.md", path: data.filename || "note.md", content: data.content }];
+            openFileAt(0);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load embedded markdown:", err);
+      }
+    })(typeof window !== "undefined" ? window : globalThis);
+  </script>
+</body>
+</html>

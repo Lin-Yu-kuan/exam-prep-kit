@@ -9,7 +9,6 @@ SCRIPTS_DIR = Path(__file__).parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-import build_notes
 import workspace_io
 
 
@@ -176,13 +175,11 @@ class WorkspaceIOTests(unittest.TestCase):
         self.assertTrue(dup_res["already_saved"])
         self.assertNotIn("重複內容不應寫入", notes_path.read_text(encoding="utf-8"))
 
-        # Portability test: move plan folder to a new location and verify sync-plan & build_notes still work
+        # Portability test: move plan folder to a new location and verify sync-plan still works
         moved_root = self.base / "moved-plan"
         plan_root.rename(moved_root)
         moved_notes = moved_root / "02_Active Directory 網域" / notes_path.name
-        self.assertTrue(build_notes.build_notes(moved_notes))
-        html_path = moved_notes.with_name(moved_notes.stem + "-Interactive-Notes.html")
-        self.assertTrue(html_path.is_file())
+        self.assertTrue(moved_notes.is_file())
 
         sync_res = self.run_cli(
             "sync-plan",
@@ -190,14 +187,11 @@ class WorkspaceIOTests(unittest.TestCase):
             str(moved_root),
             "--topic-id",
             "T02",
-            "--html-file",
-            str(html_path),
             "--status",
             "已完成",
         )
         t02 = next(t for t in sync_res["topics"] if t["id"] == "T02")
         self.assertEqual(t02["status"], "已完成")
-        self.assertEqual(t02["html_file"], html_path.name)
         self.assertEqual(t02["units"], ["Kerberos 認證"])
 
     def test_no_silent_overwrite_on_collision(self):
